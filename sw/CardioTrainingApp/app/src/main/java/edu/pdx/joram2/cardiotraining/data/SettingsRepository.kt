@@ -1,0 +1,47 @@
+package edu.pdx.joram2.cardiotraining.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class SettingsRepository(private val context: Context) {
+
+    companion object {
+        val KEY_MONITOR_ENABLED = booleanPreferencesKey("monitor_enabled")
+        val KEY_BROKER_HOST     = stringPreferencesKey("broker_host")
+        val KEY_BROKER_PORT     = intPreferencesKey("broker_port")
+
+        const val DEFAULT_BROKER_HOST = "192.168.1.100"
+        const val DEFAULT_BROKER_PORT = 1883
+    }
+
+    val monitorEnabled: Flow<Boolean> = context.dataStore.data
+        .map { it[KEY_MONITOR_ENABLED] ?: false }
+
+    val brokerHost: Flow<String> = context.dataStore.data
+        .map { it[KEY_BROKER_HOST] ?: DEFAULT_BROKER_HOST }
+
+    val brokerPort: Flow<Int> = context.dataStore.data
+        .map { it[KEY_BROKER_PORT] ?: DEFAULT_BROKER_PORT }
+
+    suspend fun setMonitorEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_MONITOR_ENABLED] = enabled }
+    }
+
+    suspend fun setBrokerHost(host: String) {
+        context.dataStore.edit { it[KEY_BROKER_HOST] = host.trim() }
+    }
+
+    suspend fun setBrokerPort(port: Int) {
+        context.dataStore.edit { it[KEY_BROKER_PORT] = port }
+    }
+}

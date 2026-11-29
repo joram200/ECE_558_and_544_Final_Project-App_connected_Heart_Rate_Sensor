@@ -5,10 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import edu.pdx.joram2.cardiotraining.CardioTrainingApp
 import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ActiveScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ArchiveScreen
@@ -18,6 +21,7 @@ import edu.pdx.joram2.cardiotraining.ui.screen.SetupScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.StartupScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.SummaryScreen
 import edu.pdx.joram2.cardiotraining.ui.viewmodel.SessionViewModel
+import edu.pdx.joram2.cardiotraining.ui.viewmodel.SettingsViewModel
 
 @Composable
 fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
@@ -103,9 +107,21 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // ── Settings (skeleton — populated in Milestone 2) ────
+        // ── Settings ──────────────────────────────────────────
         composable("settings") {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            val app = LocalContext.current.applicationContext as CardioTrainingApp
+            val settingsViewModel: SettingsViewModel = viewModel(
+                factory = SettingsViewModel.factory(app)
+            )
+            val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+            SettingsScreen(
+                state                   = settingsState,
+                onMonitorEnabledChanged = settingsViewModel::onMonitorEnabledChanged,
+                onBrokerHostChanged     = settingsViewModel::onBrokerHostChanged,
+                onBrokerPortChanged     = settingsViewModel::onBrokerPortChanged,
+                onBack                  = { navController.popBackStack() }
+            )
         }
     }
 }
