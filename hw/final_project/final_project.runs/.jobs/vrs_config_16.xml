@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Runs Version="1" Minor="0">
+	<Run Id="embsys_microblaze_0_axi_intc_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_microblaze_0_axi_intc_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="embsys_axi_quad_spi_1_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axi_quad_spi_1_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="embsys_axi_quad_spi_0_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axi_quad_spi_0_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado">
+		<Parent Id="embsys_microblaze_0_axi_intc_0_synth_1"/>
+		<Parent Id="embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0_synth_1"/>
+		<Parent Id="embsys_axi_quad_spi_1_0_synth_1"/>
+		<Parent Id="embsys_axi_quad_spi_0_0_synth_1"/>
+	</Run>
+	<Parameters>
+		<Parameter Name="runs.monitorLSFJobs" Val="true" Type="bool"/>
+		<Parameter Name="runs.enableClusterConf" Val="true" Type="bool"/>
+		<Parameter Name="general.ignorePathLengthChecks" Val="true" Type="bool"/>
+		<Parameter Name="general.shortenLongPath" Val="true" Type="bool"/>
+		<Parameter Name="general.usePosixSpawnForFork" Val="true" Type="bool"/>
+	</Parameters>
+	<ProductInfo Name="vivado"/>
+</Runs>
+

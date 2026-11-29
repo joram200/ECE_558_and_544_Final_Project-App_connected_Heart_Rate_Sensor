@@ -3,8 +3,6 @@
 
 # XDC: imports/constraints/mbv_wb_nexys4DDR.xdc
 
-# XDC: imports/constraints/phyplnt_multicycle_v0_7.xdc
-
 # Block Designs: bd/embsys/embsys.bd
 set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys || ORIG_REF_NAME==embsys} -quiet] -quiet
 
@@ -26,8 +24,8 @@ set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_ilmb
 # IP: bd/embsys/ip/embsys_lmb_bram_0/embsys_lmb_bram_0.xci
 set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_lmb_bram_0 || ORIG_REF_NAME==embsys_lmb_bram_0} -quiet] -quiet
 
-# IP: bd/embsys/ip/embsys_microblaze_0_axi_periph_imp_xbar_0/embsys_microblaze_0_axi_periph_imp_xbar_0.xci
-set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_microblaze_0_axi_periph_imp_xbar_0 || ORIG_REF_NAME==embsys_microblaze_0_axi_periph_imp_xbar_0} -quiet] -quiet
+# IP: bd/embsys/ip/embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0/embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0.xci
+set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0 || ORIG_REF_NAME==embsys_microblaze_0_axi_periph_upgraded_ipi_imp_xbar_0} -quiet] -quiet
 
 # IP: bd/embsys/ip/embsys_microblaze_0_axi_periph_0/embsys_microblaze_0_axi_periph_0.xci
 set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_microblaze_0_axi_periph_0 || ORIG_REF_NAME==embsys_microblaze_0_axi_periph_0} -quiet] -quiet
@@ -53,13 +51,13 @@ set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_axi_
 # IP: bd/embsys/ip/embsys_axlite2wbsp_0_0/embsys_axlite2wbsp_0_0.xci
 set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_axlite2wbsp_0_0 || ORIG_REF_NAME==embsys_axlite2wbsp_0_0} -quiet] -quiet
 
-# IP: bd/embsys/ip/embsys_axi_gpio_0_0/embsys_axi_gpio_0_0.xci
-set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_axi_gpio_0_0 || ORIG_REF_NAME==embsys_axi_gpio_0_0} -quiet] -quiet
-
 # IP: bd/embsys/ip/embsys_microblaze_0_axi_intc_0/embsys_microblaze_0_axi_intc_0.xci
 set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_microblaze_0_axi_intc_0 || ORIG_REF_NAME==embsys_microblaze_0_axi_intc_0} -quiet] -quiet
 
-# IP: ip/clk_wiz_0/clk_wiz_0.xci
-set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==clk_wiz_0 || ORIG_REF_NAME==clk_wiz_0} -quiet] -quiet
+# IP: bd/embsys/ip/embsys_axi_quad_spi_0_0/embsys_axi_quad_spi_0_0.xci
+set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_axi_quad_spi_0_0 || ORIG_REF_NAME==embsys_axi_quad_spi_0_0} -quiet] -quiet
 
-# XDC: /run/media/sackb/Windows-SSD/Users/sackb/OneDrive/Desktop/University/Course_Work/2026-2027/Fall_2026/ECE_544/Project_2/project_2/project_1.gen/sources_1/bd/embsys/embsys_ooc.xdc
+# IP: bd/embsys/ip/embsys_axi_quad_spi_1_0/embsys_axi_quad_spi_1_0.xci
+set_property KEEP_HIERARCHY SOFT [get_cells -hier -filter {REF_NAME==embsys_axi_quad_spi_1_0 || ORIG_REF_NAME==embsys_axi_quad_spi_1_0} -quiet] -quiet
+
+# XDC: /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/embsys_ooc.xdc

@@ -59,11 +59,6 @@ module wb_subsystem (
     VGA_R, VGA_G, VGA_B,
     VGA_HS, VGA_VS, VGA_VDE,
 
-    // phyplnt interface (Plant I/O peripheral, Region 11)
-    pwm_out,
-    lux_value,
-    lux_valid,
-
     // debug output
     wb_debug
  );
@@ -121,11 +116,6 @@ module wb_subsystem (
     output logic VGA_HS, VGA_VS;			// Horiz and Vert synch outputs (asserted low)
     output logic VGA_VDE;			// Video Data enable (video on) used for HDMI bridge
 
-    // phyplnt interface (Plant I/O peripheral, Region 11)
-    output logic        pwm_out;    ///< PWM actuator → phyplnt.pwm_in
-    input  logic [15:0] lux_value;  ///< Lux reading  ← phyplnt.lux_value
-    input  logic        lux_valid;  ///< Lux strobe   ← phyplnt.lux_valid
-
     // debug outputs
     output logic [31:0] wb_debug;
 	
@@ -150,13 +140,6 @@ module wb_subsystem (
     logic [3:0] o_err_sel;
     logic [31:0] o_err_addr, o_err_data;
     logic [31:0] i_err_data;
-
-    logic o_pwma_cyc, o_pwma_stb, o_pwma_we;
-    logic i_pwma_ack;
-    logic [3:0] o_pwma_sel;
-    logic [31:0] o_pwma_addr, o_pwma_data;
-    logic [31:0] i_pwma_data;
-    logic        pwma_irq;
 
     // ------------------------------------------------------------
     // RGB LED port mapping
@@ -226,16 +209,6 @@ module wb_subsystem (
         .i_err_ack(i_err_ack),
         .i_err_data(i_err_data),
 
-	// Device 3: Plant I/O (wb_phyplnt_io)
-	.o_s3_cyc(o_pwma_cyc),
-	.o_s3_stb(o_pwma_stb),
-	.o_s3_we(o_pwma_we),
-	.o_s3_addr(o_pwma_addr),
-	.o_s3_data(o_pwma_data),
-	.o_s3_sel(o_pwma_sel),
-	.i_s3_ack(i_pwma_ack),
-	.i_s3_data(i_pwma_data),
-
         // Mux output
         .o_wb_ack(o_wb_ack),
         .o_wb_data(o_wb_data)
@@ -299,7 +272,7 @@ module wb_subsystem (
     );
 
     // ------------------------------------------------------------
-    // Error Device (Device 2'b10)
+    // Error device (regions 2'b10 and 2'b11)
     // ------------------------------------------------------------ 
     wb_err #(
     	.DW(32),
@@ -319,30 +292,6 @@ module wb_subsystem (
 	.o_wb_data(i_err_data)
     );
 
-    // ------------------------------------------------------------
-    // Plant I/O Peripheral (Device 2'b11, replaces PWM Analyzer)
-    // Drives phyplnt.pwm_in and captures lux_value / lux_valid.
-    // ------------------------------------------------------------
-    wb_phyplnt_io #(
-        .DW(32),
-        .AW(32)
-    ) u_phyio (
-        .i_clk     (i_clk),
-        .i_reset   (sysrst),
-        .i_wb_cyc  (o_pwma_cyc),
-        .i_wb_stb  (o_pwma_stb),
-        .i_wb_we   (o_pwma_we),
-        .i_wb_addr (o_pwma_addr),
-        .i_wb_data (o_pwma_data),
-        .i_wb_sel  (o_pwma_sel),
-        .o_wb_ack  (i_pwma_ack),
-        .o_wb_data (i_pwma_data),
-        .pwm_out   (pwm_out),
-        .lux_value (lux_value),
-        .lux_valid (lux_valid),
-        .o_irq     (pwma_irq)
-    );
-
     // VGA outputs: no VGA peripheral present — driven to inactive
     assign VGA_R   = 4'h0;
     assign VGA_G   = 4'h0;
@@ -351,9 +300,8 @@ module wb_subsystem (
     assign VGA_VS  = 1'b1;
     assign VGA_VDE = 1'b0;
 
-    // IRQ routing: irq0 = boardio, irq1 = plant peripheral
     assign o_irq0 = boardio_irq;
-    assign o_irq1 = pwma_irq;
+    assign o_irq1 = 1'b0;
 
 endmodule: wb_subsystem
 

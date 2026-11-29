@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Runs Version="1" Minor="0">
+	<Run Id="design_1_axlite2wbsp_axlite2wbsp_0_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/design_1_axlite2wbsp_axlite2wbsp_0_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="design_1_axi_vip_axi_vip_0_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/design_1_axi_vip_axi_vip_0_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="design_1_axi_vip_intc_axi_vip_0_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/design_1_axi_vip_intc_axi_vip_0_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado" IsOrderedIPRun="true">
+		<Parent Id="design_1_axi_vip_axi_vip_0_0_synth_1"/>
+	</Run>
+	<Run Id="design_1_axi_intc_axi_intc_0_0_synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/design_1_axi_intc_axi_intc_0_0_synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado"/>
+	<Run Id="synth_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/synth_1" FlowId="Vivado_Synthesis" FromStepId="vivado" ToStepId="vivado">
+		<Parent Id="design_1_axlite2wbsp_axlite2wbsp_0_0_synth_1"/>
+		<Parent Id="design_1_axi_vip_axi_vip_0_0_synth_1"/>
+		<Parent Id="design_1_axi_vip_intc_axi_vip_0_0_synth_1"/>
+		<Parent Id="design_1_axi_intc_axi_intc_0_0_synth_1"/>
+	</Run>
+	<Run Id="impl_1" LaunchDir="/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/impl_1" FlowId="Vivado_Implementation" FromStepId="init_design" ToStepId="write_bitstream">
+		<Parent Id="synth_1"/>
+		<Parent Id="design_1_axlite2wbsp_axlite2wbsp_0_0_synth_1"/>
+		<Parent Id="design_1_axi_vip_axi_vip_0_0_synth_1"/>
+		<Parent Id="design_1_axi_vip_intc_axi_vip_0_0_synth_1"/>
+		<Parent Id="design_1_axi_intc_axi_intc_0_0_synth_1"/>
+	</Run>
+	<Parameters>
+		<Parameter Name="runs.monitorLSFJobs" Val="true" Type="bool"/>
+		<Parameter Name="runs.enableClusterConf" Val="true" Type="bool"/>
+		<Parameter Name="general.ignorePathLengthChecks" Val="true" Type="bool"/>
+		<Parameter Name="general.shortenLongPath" Val="true" Type="bool"/>
+		<Parameter Name="general.usePosixSpawnForFork" Val="true" Type="bool"/>
+	</Parameters>
+	<ProductInfo Name="vivado"/>
+</Runs>
+

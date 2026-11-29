@@ -4,7 +4,7 @@
     "xci_name": "design_1_axi_vip_axi_vip_0_0",
     "cell_name": "axi_vip_0",
     "component_reference": "xilinx.com:ip:axi_vip:1.1",
-    "ip_revision": "19",
+    "ip_revision": "21",
     "gen_directory": "../../../../../../project_1.gen/sources_1/bd/design_1_axi_vip/ip/design_1_axi_vip_axi_vip_0_0",
     "parameters": {
       "component_parameters": {

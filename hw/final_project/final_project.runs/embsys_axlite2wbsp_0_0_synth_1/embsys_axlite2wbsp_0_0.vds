@@ -1,0 +1,335 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Sat Nov 28 15:35:52 2026
+# Process ID         : 61440
+# Current directory  : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axlite2wbsp_0_0_synth_1
+# Command line       : vivado -log embsys_axlite2wbsp_0_0.vds -product Vivado -mode batch -messageDb vivado.pb -notrace -source embsys_axlite2wbsp_0_0.tcl
+# Log file           : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axlite2wbsp_0_0_synth_1/embsys_axlite2wbsp_0_0.vds
+# Journal file       : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axlite2wbsp_0_0_synth_1/vivado.jou
+# Running On         : sonOfAnton
+# Platform           : Ubuntu
+# Operating System   : Ubuntu 24.04.2 LTS
+# Processor Detail   : AMD Ryzen 7 3700X 8-Core Processor
+# CPU Frequency      : 2200.000 MHz
+# CPU Physical cores : 8
+# CPU Logical cores  : 16
+# Host memory        : 33591 MB
+# Swap memory        : 8589 MB
+# Total Virtual      : 42181 MB
+# Available Virtual  : 31235 MB
+#-----------------------------------------------------------
+source embsys_axlite2wbsp_0_0.tcl -notrace
+INFO: [IP_Flow 19-234] Refreshing IP repositories
+INFO: [IP_Flow 19-1700] Loaded user IP repository '/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/ip_repo/axilite2wbsp_r4'.
+INFO: [IP_Flow 19-2313] Loaded Vivado IP repository '/tools/Xilinx/2025.1/Vivado/data/ip'.
+Command: synth_design -top embsys_axlite2wbsp_0_0 -part xc7a100tcsg324-1 -incremental_mode off -mode out_of_context
+Starting synth_design
+Attempting to get a license for feature 'Synthesis' and/or device 'xc7a100t'
+INFO: [Common 17-349] Got license for feature 'Synthesis' and/or device 'xc7a100t'
+INFO: [Device 21-403] Loading part xc7a100tcsg324-1
+INFO: [Synth 8-7079] Multithreading enabled for synth_design using a maximum of 7 processes.
+INFO: [Synth 8-7078] Launching helper process for spawning children vivado processes
+INFO: [Synth 8-7075] Helper process launched with PID 61530
+---------------------------------------------------------------------------------
+Starting RTL Elaboration : Time (s): cpu = 00:00:03 ; elapsed = 00:00:04 . Memory (MB): peak = 2108.523 ; gain = 438.828 ; free physical = 8748 ; free virtual = 28598
+---------------------------------------------------------------------------------
+INFO: [Synth 8-638] synthesizing module 'embsys_axlite2wbsp_0_0' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ip/embsys_axlite2wbsp_0_0/synth/embsys_axlite2wbsp_0_0.vhd:95]
+	Parameter C_AXI_ADDR_WIDTH bound to: 28 - type: integer 
+	Parameter LGFIFO bound to: 4 - type: integer 
+	Parameter F_MAXSTALL bound to: 3 - type: integer 
+	Parameter F_MAXDELAY bound to: 3 - type: integer 
+	Parameter C_AXI_DATA_WIDTH bound to: 32 - type: integer 
+INFO: [Synth 8-3491] module 'axlite2wbsp_wrapper' declared at '/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axlite_wrapper.vhd:39' bound to instance 'U0' of component 'axlite2wbsp_wrapper' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ip/embsys_axlite2wbsp_0_0/synth/embsys_axlite2wbsp_0_0.vhd:186]
+INFO: [Synth 8-638] synthesizing module 'axlite2wbsp_wrapper' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axlite_wrapper.vhd:89]
+INFO: [Synth 8-6157] synthesizing module 'axlite2wbsp' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axlite2wbsp.v:40]
+INFO: [Synth 8-6157] synthesizing module 'axilwr2wbsp' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilwr2wbsp.v:37]
+INFO: [Synth 8-6155] done synthesizing module 'axilwr2wbsp' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilwr2wbsp.v:37]
+INFO: [Synth 8-6157] synthesizing module 'axilrd2wbsp' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilrd2wbsp.v:37]
+INFO: [Synth 8-6155] done synthesizing module 'axilrd2wbsp' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilrd2wbsp.v:37]
+INFO: [Synth 8-6157] synthesizing module 'wbarbiter' [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/wbarbiter.v:59]
+INFO: [Synth 8-6155] done synthesizing module 'wbarbiter' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/wbarbiter.v:59]
+INFO: [Synth 8-6155] done synthesizing module 'axlite2wbsp' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axlite2wbsp.v:40]
+INFO: [Synth 8-256] done synthesizing module 'axlite2wbsp_wrapper' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axlite_wrapper.vhd:89]
+INFO: [Synth 8-256] done synthesizing module 'embsys_axlite2wbsp_0_0' (0#1) [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ip/embsys_axlite2wbsp_0_0/synth/embsys_axlite2wbsp_0_0.vhd:95]
+WARNING: [Synth 8-6014] Unused sequential element fifo_empty_reg was removed.  [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilwr2wbsp.v:300]
+WARNING: [Synth 8-6014] Unused sequential element fifo_empty_reg was removed.  [/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/project_1.gen/sources_1/bd/embsys/ipshared/149a/src/axilrd2wbsp.v:193]
+WARNING: [Synth 8-7129] Port i_reset in module wbarbiter is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_araddr[1] in module axilrd2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_araddr[0] in module axilrd2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_arprot[2] in module axilrd2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_arprot[1] in module axilrd2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_arprot[0] in module axilrd2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_awaddr[1] in module axilwr2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_awaddr[0] in module axilwr2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_awprot[2] in module axilwr2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_awprot[1] in module axilwr2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port i_axi_awprot[0] in module axilwr2wbsp is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[3] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[2] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[1] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[0] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[3] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[2] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[1] in module axlite2wbsp_wrapper is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[0] in module axlite2wbsp_wrapper is either unconnected or has no load
+---------------------------------------------------------------------------------
+Finished RTL Elaboration : Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 2190.461 ; gain = 520.766 ; free physical = 8657 ; free virtual = 28508
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 2208.273 ; gain = 538.578 ; free physical = 8656 ; free virtual = 28508
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 1 : Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 2208.273 ; gain = 538.578 ; free physical = 8656 ; free virtual = 28508
+---------------------------------------------------------------------------------
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 2208.273 ; gain = 0.000 ; free physical = 8652 ; free virtual = 28504
+INFO: [Project 1-570] Preparing netlist for logic optimization
+
+Processing XDC Constraints
+Initializing timing engine
+Completed Processing XDC Constraints
+
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2327.012 ; gain = 0.000 ; free physical = 10070 ; free virtual = 29919
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Constraint Validation Runtime : Time (s): cpu = 00:00:00.02 ; elapsed = 00:00:00.01 . Memory (MB): peak = 2327.047 ; gain = 0.000 ; free physical = 10070 ; free virtual = 29919
+INFO: [Designutils 20-5008] Incremental synthesis strategy off
+---------------------------------------------------------------------------------
+Finished Constraint Validation : Time (s): cpu = 00:00:10 ; elapsed = 00:00:10 . Memory (MB): peak = 2327.047 ; gain = 657.352 ; free physical = 9688 ; free virtual = 29538
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Loading Part and Timing Information
+---------------------------------------------------------------------------------
+Loading part: xc7a100tcsg324-1
+---------------------------------------------------------------------------------
+Finished Loading Part and Timing Information : Time (s): cpu = 00:00:10 ; elapsed = 00:00:10 . Memory (MB): peak = 2335.016 ; gain = 665.320 ; free physical = 9688 ; free virtual = 29538
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying 'set_property' XDC Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished applying 'set_property' XDC Constraints : Time (s): cpu = 00:00:10 ; elapsed = 00:00:10 . Memory (MB): peak = 2335.016 ; gain = 665.320 ; free physical = 9688 ; free virtual = 29538
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 2 : Time (s): cpu = 00:00:10 ; elapsed = 00:00:11 . Memory (MB): peak = 2335.016 ; gain = 665.320 ; free physical = 9666 ; free virtual = 29517
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start RTL Component Statistics 
+---------------------------------------------------------------------------------
+Detailed RTL Component Info : 
++---Adders : 
+	   2 Input    5 Bit       Adders := 12    
++---Registers : 
+	               32 Bit    Registers := 2     
+	               26 Bit    Registers := 4     
+	                5 Bit    Registers := 10    
+	                4 Bit    Registers := 2     
+	                2 Bit    Registers := 2     
+	                1 Bit    Registers := 18    
++---RAMs : 
+	              512 Bit	(16 X 32 bit)          RAMs := 1     
++---Muxes : 
+	   2 Input   32 Bit        Muxes := 2     
+	   2 Input   26 Bit        Muxes := 3     
+	   2 Input    4 Bit        Muxes := 2     
+	   3 Input    2 Bit        Muxes := 2     
+	   2 Input    2 Bit        Muxes := 16    
+	   5 Input    2 Bit        Muxes := 2     
+	   3 Input    1 Bit        Muxes := 8     
+	   2 Input    1 Bit        Muxes := 26    
+---------------------------------------------------------------------------------
+Finished RTL Component Statistics 
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Part Resource Summary
+---------------------------------------------------------------------------------
+Part Resources:
+DSPs: 240 (col length:80)
+BRAMs: 270 (col length: RAMB18 80 RAMB36 40)
+---------------------------------------------------------------------------------
+Finished Part Resource Summary
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Cross Boundary and Area Optimization
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-7080] Parallel synthesis criteria is not met
+WARNING: [Synth 8-7129] Port s_axi_awaddr[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awaddr[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[3] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[2] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awcache[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awprot[2] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awprot[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_awprot[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_araddr[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_araddr[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[3] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[2] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arcache[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arprot[2] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arprot[1] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+WARNING: [Synth 8-7129] Port s_axi_arprot[0] in module embsys_axlite2wbsp_0_0 is either unconnected or has no load
+---------------------------------------------------------------------------------
+Finished Cross Boundary and Area Optimization : Time (s): cpu = 00:00:12 ; elapsed = 00:00:12 . Memory (MB): peak = 2335.016 ; gain = 665.320 ; free physical = 9633 ; free virtual = 29483
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start ROM, RAM, DSP, Shift Register and Retiming Reporting
+---------------------------------------------------------------------------------
+
+Distributed RAM: Preliminary Mapping Report (see note below)
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+|Module Name            | RTL Object                                       | Inference | Size (Depth x Width) | Primitives  | 
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+|embsys_axlite2wbsp_0_0 | U0/axlite2wbsp/AXI_RD.axi_read_decoder/dfifo_reg | Implied   | 16 x 32              | RAM32M x 6  | 
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+
+Note: The table above is a preliminary report that shows the Distributed RAMs at the current stage of the synthesis flow. Some Distributed RAMs may be reimplemented as non Distributed RAM primitives later in the synthesis flow. Multiple instantiated RAMs are reported only once.
+---------------------------------------------------------------------------------
+Finished ROM, RAM, DSP, Shift Register and Retiming Reporting
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying XDC Timing Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Applying XDC Timing Constraints : Time (s): cpu = 00:00:16 ; elapsed = 00:00:17 . Memory (MB): peak = 2365.016 ; gain = 695.320 ; free physical = 10095 ; free virtual = 29950
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Timing Optimization
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Timing Optimization : Time (s): cpu = 00:00:16 ; elapsed = 00:00:17 . Memory (MB): peak = 2365.016 ; gain = 695.320 ; free physical = 10095 ; free virtual = 29950
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start ROM, RAM, DSP, Shift Register and Retiming Reporting
+---------------------------------------------------------------------------------
+
+Distributed RAM: Final Mapping Report
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+|Module Name            | RTL Object                                       | Inference | Size (Depth x Width) | Primitives  | 
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+|embsys_axlite2wbsp_0_0 | U0/axlite2wbsp/AXI_RD.axi_read_decoder/dfifo_reg | Implied   | 16 x 32              | RAM32M x 6  | 
++-----------------------+--------------------------------------------------+-----------+----------------------+-------------+
+
+---------------------------------------------------------------------------------
+Finished ROM, RAM, DSP, Shift Register and Retiming Reporting
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Technology Mapping
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Technology Mapping : Time (s): cpu = 00:00:17 ; elapsed = 00:00:17 . Memory (MB): peak = 2394.062 ; gain = 724.367 ; free physical = 10064 ; free virtual = 29918
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished IO Insertion : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Instances
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Instances : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Rebuilding User Hierarchy
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Rebuilding User Hierarchy : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Ports
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Ports : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Nets
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Nets : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Writing Synthesis Report
+---------------------------------------------------------------------------------
+
+Report BlackBoxes: 
++-+--------------+----------+
+| |BlackBox name |Instances |
++-+--------------+----------+
++-+--------------+----------+
+
+Report Cell Usage: 
++------+---------+------+
+|      |Cell     |Count |
++------+---------+------+
+|1     |LUT1     |    10|
+|2     |LUT2     |    23|
+|3     |LUT3     |   102|
+|4     |LUT4     |    16|
+|5     |LUT5     |    53|
+|6     |LUT6     |    61|
+|7     |RAM32M   |     5|
+|8     |RAM32X1D |     2|
+|9     |FDRE     |   245|
+|10    |FDSE     |     3|
++------+---------+------+
+---------------------------------------------------------------------------------
+Finished Writing Synthesis Report : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.875 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+---------------------------------------------------------------------------------
+Synthesis finished with 0 errors, 0 critical warnings and 19 warnings.
+Synthesis Optimization Runtime : Time (s): cpu = 00:00:18 ; elapsed = 00:00:19 . Memory (MB): peak = 2558.875 ; gain = 770.406 ; free physical = 9620 ; free virtual = 29476
+Synthesis Optimization Complete : Time (s): cpu = 00:00:19 ; elapsed = 00:00:20 . Memory (MB): peak = 2558.883 ; gain = 889.180 ; free physical = 9620 ; free virtual = 29476
+INFO: [Project 1-571] Translating synthesized netlist
+Netlist sorting complete. Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00 . Memory (MB): peak = 2558.883 ; gain = 0.000 ; free physical = 9699 ; free virtual = 29554
+INFO: [Netlist 29-17] Analyzing 7 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 0 CPU seconds
+INFO: [Project 1-570] Preparing netlist for logic optimization
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2614.902 ; gain = 0.000 ; free physical = 9644 ; free virtual = 29499
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 7 instances were transformed.
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 5 instances
+  RAM32X1D => RAM32X1D (RAMD32(x2)): 2 instances
+
+Synth Design complete | Checksum: f490e164
+INFO: [Common 17-83] Releasing license: Synthesis
+31 Infos, 40 Warnings, 0 Critical Warnings and 0 Errors encountered.
+synth_design completed successfully
+synth_design: Time (s): cpu = 00:00:25 ; elapsed = 00:00:23 . Memory (MB): peak = 2614.938 ; gain = 1110.297 ; free physical = 9636 ; free virtual = 29491
+INFO: [Common 17-2834] synth_design peak Physical Memory [PSS] (MB): overall = 1580.309; main = 1580.309; forked = 218.013
+INFO: [Common 17-2834] synth_design peak Virtual Memory [VSS] (MB): overall = 3290.910; main = 2614.906; forked = 963.895
+Write ShapeDB Complete: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2638.914 ; gain = 0.000 ; free physical = 9636 ; free virtual = 29491
+INFO: [Common 17-1381] The checkpoint '/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axlite2wbsp_0_0_synth_1/embsys_axlite2wbsp_0_0.dcp' has been generated.
+INFO: [Coretcl 2-1648] Added synthesis output to IP cache for IP embsys_axlite2wbsp_0_0, cache-ID = f4a6b2cfd6cd7376
+INFO: [Coretcl 2-1174] Renamed 5 cell refs.
+Write ShapeDB Complete: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2638.914 ; gain = 0.000 ; free physical = 9586 ; free virtual = 29442
+INFO: [Common 17-1381] The checkpoint '/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/embsys_axlite2wbsp_0_0_synth_1/embsys_axlite2wbsp_0_0.dcp' has been generated.
+INFO: [Vivado 12-24828] Executing command : report_utilization -file embsys_axlite2wbsp_0_0_utilization_synth.rpt -pb embsys_axlite2wbsp_0_0_utilization_synth.pb
+INFO: [Common 17-206] Exiting Vivado at Sat Nov 28 15:36:21 2026...

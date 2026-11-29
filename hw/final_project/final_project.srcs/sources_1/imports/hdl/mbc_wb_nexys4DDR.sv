@@ -59,7 +59,17 @@ module mbc_wb_nexys4DDR (
 
     // UART
     output wire        UART_RXD_OUT,
-    input  wire        UART_TXD_IN
+    input  wire        UART_TXD_IN,
+    // JA: Pmod AD1, channel D0
+    output wire        AD1_CS_N,
+    input  wire        AD1_D0,
+    output wire        AD1_SCK,
+
+    // JB: Pmod ESP32 in SPI mode
+    output wire        ESP32_CS_N,
+    output wire        ESP32_MOSI,
+    input  wire        ESP32_MISO,
+    output wire        ESP32_SCK
 );
 
     // ------------------------------------------------------------
@@ -146,15 +156,6 @@ module mbc_wb_nexys4DDR (
     assign m_wb_stall = 1'b0;
     assign m_wb_err = 1'b0;
 
-    // AXI GPIO channel outputs from embsys (BD regenerated at synthesis)
-    wire [31:0] gpio_rtl_0_tri_o;   // ch1: transmission (0..1000)
-    wire [31:0] gpio_rtl_1_tri_o;   // ch2: ambient lux (integer)
-
-    // Plant I/O interconnect: wb_phyplnt_io ↔ phyplnt
-    wire        pwm_out;             // wb_phyplnt_io.pwm_out → phyplnt.pwm_in
-    wire [15:0] lux_value;           // phyplnt.lux_value → wb_phyplnt_io
-    wire        lux_valid;           // phyplnt.lux_valid → wb_phyplnt_io
-
     // turn the word_aligned wb address into the byte aligned address the wb peripherals expect
     logic [31:0] wb_byte_addr;
     assign wb_byte_addr = {4'b0000, m_wb_adr, 2'b00};
@@ -163,6 +164,17 @@ module mbc_wb_nexys4DDR (
     // ------------------------------------------------------------
     // Instantiate the embedded system (embsys)
     // ------------------------------------------------------------        
+
+    wire ad1_cs_n, ad1_cs_t, ad1_sck, ad1_sck_t;
+    wire esp32_cs_n, esp32_cs_t, esp32_sck, esp32_sck_t;
+    wire esp32_mosi, esp32_mosi_t;
+
+    assign AD1_CS_N   = ad1_cs_t      ? 1'bz : ad1_cs_n;
+    assign AD1_SCK    = ad1_sck_t     ? 1'bz : ad1_sck;
+    assign ESP32_CS_N = esp32_cs_t    ? 1'bz : esp32_cs_n;
+    assign ESP32_SCK  = esp32_sck_t   ? 1'bz : esp32_sck;
+    assign ESP32_MOSI = esp32_mosi_t  ? 1'bz : esp32_mosi;
+
     embsys u_embsys (
         // system clock and reset
         .sysclk(sysclk),
@@ -171,6 +183,34 @@ module mbc_wb_nexys4DDR (
         // UARTLite connections
         .uart_rtl_0_rxd(UART_TXD_IN),	    // FT2232 output, FPGA input
         .uart_rtl_0_txd(UART_RXD_OUT),	// FT2232 input, FPGA output 
+
+        // ADC D0 is the only data line used on JA.
+        .spi_rtl_0_io0_i(1'b0),
+        .spi_rtl_0_io0_o(),
+        .spi_rtl_0_io0_t(),
+        .spi_rtl_0_io1_i(AD1_D0),
+        .spi_rtl_0_io1_o(),
+        .spi_rtl_0_io1_t(),
+        .spi_rtl_0_sck_i(1'b0),
+        .spi_rtl_0_sck_o(ad1_sck),
+        .spi_rtl_0_sck_t(ad1_sck_t),
+        .spi_rtl_0_ss_i(1'b1),
+        .spi_rtl_0_ss_o(ad1_cs_n),
+        .spi_rtl_0_ss_t(ad1_cs_t),
+
+        // ESP32 is the SPI slave on JB.
+        .spi_rtl_1_io0_i(1'b0),
+        .spi_rtl_1_io0_o(esp32_mosi),
+        .spi_rtl_1_io0_t(esp32_mosi_t),
+        .spi_rtl_1_io1_i(ESP32_MISO),
+        .spi_rtl_1_io1_o(),
+        .spi_rtl_1_io1_t(),
+        .spi_rtl_1_sck_i(1'b0),
+        .spi_rtl_1_sck_o(esp32_sck),
+        .spi_rtl_1_sck_t(esp32_sck_t),
+        .spi_rtl_1_ss_i(1'b1),
+        .spi_rtl_1_ss_o(esp32_cs_n),
+        .spi_rtl_1_ss_t(esp32_cs_t),
   
         // Wishbone bus connections
         .m_wb_ack_0(m_wb_ack),
@@ -187,11 +227,7 @@ module mbc_wb_nexys4DDR (
         
         // Wishbone interrupt inputs to embedded system Interrupt controller
         .wb_irq0(wb_irq0),
-        .wb_irq1(wb_irq1),
-
-        // AXI GPIO channel outputs (transmission / ambient lux)
-        .gpio_rtl_0_tri_o(gpio_rtl_0_tri_o),
-        .gpio_rtl_1_tri_o(gpio_rtl_1_tri_o)
+        .wb_irq1(wb_irq1)
      );
     
        
@@ -242,28 +278,9 @@ module mbc_wb_nexys4DDR (
 		.VGA_VS(VGA_VS),
 		.VGA_VDE(),	// used w/ VGA-HDMI bridge
 
-    	// Plant I/O peripheral
-    	.pwm_out  (pwm_out),
-    	.lux_value(lux_value),
-    	.lux_valid(lux_valid),
-
     	// debug outputs
     	.wb_debug()		// normally unconnected
    );
-
-    // ----------------------------------------------------------------
-    // Optical plant model (SIMULATION=0 → 100 ms integration window)
-    // gpio_ch1 = transmission (0..1000), gpio_ch2 = ambient lux
-    // ----------------------------------------------------------------
-    phyplnt #(.SIMULATION(0)) u_phyplnt (
-        .clk      (sysclk),
-        .reset    (wb_reset),
-        .pwm_in   (pwm_out),
-        .gpio_ch1 (gpio_rtl_0_tri_o),
-        .gpio_ch2 (gpio_rtl_1_tri_o),
-        .lux_value(lux_value),
-        .lux_valid(lux_valid)
-    );
 
 endmodule: mbc_wb_nexys4DDR
 

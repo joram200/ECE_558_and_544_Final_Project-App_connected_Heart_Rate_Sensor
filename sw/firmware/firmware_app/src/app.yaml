@@ -1,0 +1,4 @@
+domain_path: /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/sw/firmware/firmware_pltfrm/export/firmware_pltfrm/sw/standalone_microblaze_0
+app_src_dir: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/lib/sw_apps/empty_application
+template: empty_application
+lang: c

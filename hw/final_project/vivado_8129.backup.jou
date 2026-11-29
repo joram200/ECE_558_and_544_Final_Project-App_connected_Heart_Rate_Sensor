@@ -1,0 +1,35 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Sat Nov 28 13:07:21 2026
+# Process ID         : 8129
+# Current directory  : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project
+# Command line       : vivado .
+# Log file           : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/vivado.log
+# Journal file       : /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/vivado.jou
+# Running On         : sonOfAnton
+# Platform           : Ubuntu
+# Operating System   : Ubuntu 24.04.2 LTS
+# Processor Detail   : AMD Ryzen 7 3700X 8-Core Processor
+# CPU Frequency      : 4342.444 MHz
+# CPU Physical cores : 8
+# CPU Logical cores  : 16
+# Host memory        : 33591 MB
+# Swap memory        : 8589 MB
+# Total Virtual      : 42181 MB
+# Available Virtual  : 39137 MB
+#-----------------------------------------------------------
+start_gui
+open_project /home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.xpr
+update_compile_order -fileset sources_1
+update_compile_order -fileset sim_1
+report_ip_status -name ip_status 
+set_property source_mgmt_mode DisplayOnly [current_project]
+reset_run embsys_mdm_1_0_synth_1
+reset_run embsys_microblaze_0_axi_periph_imp_xbar_0_synth_1
+reset_run embsys_axi_gpio_0_0_synth_1
+reset_run embsys_microblaze_0_axi_intc_0_synth_1
+reset_run synth_1
+launch_runs synth_1 -jobs 16

@@ -4,7 +4,7 @@
     "xci_name": "design_1_axlite2wbsp_axlite2wbsp_0_0",
     "cell_name": "axlite2wbsp_0",
     "component_reference": "user.org:user:axlite2wbsp:1.0",
-    "ip_revision": "3",
+    "ip_revision": "4",
     "gen_directory": "../../../../../../project_1.gen/sources_1/bd/design_1_axlite2wbsp/ip/design_1_axlite2wbsp_axlite2wbsp_0_0_1",
     "parameters": {
       "component_parameters": {

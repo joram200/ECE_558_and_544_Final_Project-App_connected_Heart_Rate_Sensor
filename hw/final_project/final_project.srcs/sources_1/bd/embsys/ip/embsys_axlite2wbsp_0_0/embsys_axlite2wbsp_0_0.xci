@@ -4,7 +4,7 @@
     "xci_name": "embsys_axlite2wbsp_0_0",
     "cell_name": "axlite2wbsp_0",
     "component_reference": "user.org:user:axlite2wbsp:1.0",
-    "ip_revision": "3",
+    "ip_revision": "4",
     "gen_directory": "../../../../../../project_1.gen/sources_1/bd/embsys/ip/embsys_axlite2wbsp_0_0",
     "parameters": {
       "component_parameters": {
@@ -37,12 +37,12 @@
       },
       "runtime_parameters": {
         "IPCONTEXT": [ { "value": "IP_Integrator" } ],
-        "IPREVISION": [ { "value": "3" } ],
+        "IPREVISION": [ { "value": "4" } ],
         "MANAGED": [ { "value": "TRUE" } ],
         "OUTPUTDIR": [ { "value": "../../../../../../project_1.gen/sources_1/bd/embsys/ip/embsys_axlite2wbsp_0_0" } ],
         "SELECTEDSIMMODEL": [ { "value": "" } ],
         "SHAREDDIR": [ { "value": "../../ipshared" } ],
-        "SWVERSION": [ { "value": "2024.2" } ],
+        "SWVERSION": [ { "value": "2025.1" } ],
         "SYNTHESISFLOW": [ { "value": "OUT_OF_CONTEXT" } ]
       }
     },
@@ -195,7 +195,7 @@
           "address_blocks": {
             "reg0": {
               "base_address": "0x0",
-              "range": "268435456",
+              "range": "0x10000000",
               "display_name": "reg0",
               "usage": "register"
             }
