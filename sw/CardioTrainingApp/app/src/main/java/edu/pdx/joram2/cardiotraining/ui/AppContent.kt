@@ -1,84 +1,111 @@
 package edu.pdx.joram2.cardiotraining.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ActiveScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ArchiveScreen
+import edu.pdx.joram2.cardiotraining.ui.screen.HomeScreen
+import edu.pdx.joram2.cardiotraining.ui.screen.SettingsScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.SetupScreen
+import edu.pdx.joram2.cardiotraining.ui.screen.StartupScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.SummaryScreen
 import edu.pdx.joram2.cardiotraining.ui.viewmodel.SessionViewModel
-import kotlinx.coroutines.launch
 
 @Composable
 fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
-    val uiState    by viewModel.uiState.collectAsStateWithLifecycle()
-    val setupState by viewModel.setupState.collectAsStateWithLifecycle()
-    val sessions   by viewModel.filteredSessions.collectAsStateWithLifecycle()
-    val filter     by viewModel.archiveFilter.collectAsStateWithLifecycle()
+    val navController = rememberNavController()
 
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val scope      = rememberCoroutineScope()
+    NavHost(
+        navController    = navController,
+        startDestination = "startup",
+        modifier         = modifier
+    ) {
 
-    Column(modifier = modifier.fillMaxSize()) {
-
-        // ── Tab Row ───────────────────────────────────────────
-        PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-            Tab(
-                selected = pagerState.currentPage == 0,
-                text     = { Text("Session") },
-                onClick  = { scope.launch { pagerState.animateScrollToPage(0) } }
-            )
-            Tab(
-                selected = pagerState.currentPage == 1,
-                text     = { Text("Archive") },
-                onClick  = { scope.launch { pagerState.animateScrollToPage(1) } }
+        // ── Startup splash ────────────────────────────────────
+        composable("startup") {
+            StartupScreen(
+                onReady = {
+                    navController.navigate("home") {
+                        popUpTo("startup") { inclusive = true }
+                    }
+                }
             )
         }
 
-        // ── Pager body ────────────────────────────────────────
-        HorizontalPager(
-            state    = pagerState,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
-            when (page) {
-                0 -> when (uiState.screen) {
-                    AppScreen.SETUP   -> SetupScreen(
-                        state                = setupState,
-                        onTrainingTypeChange = viewModel::onTrainingTypeChanged,
-                        onLissTypeChange     = viewModel::onLissTypeChanged,
-                        onHiiTypeChange      = viewModel::onHiiTypeChanged,
-                        onDurationChange     = viewModel::onDurationChanged,
-                        onPaceMinChange      = viewModel::onPaceMinChanged,
-                        onPaceMaxChange      = viewModel::onPaceMaxChanged,
-                        onUnitSystemChange   = viewModel::onUnitSystemChanged,
-                        onStart              = viewModel::onStartSession
-                    )
-                    AppScreen.ACTIVE  -> ActiveScreen(
-                        state  = uiState,
-                        onStop = viewModel::onStopSession
-                    )
-                    AppScreen.SUMMARY -> SummaryScreen(
-                        state        = uiState,
-                        onNewSession = viewModel::onNewSession
-                    )
+        // ── Home ──────────────────────────────────────────────
+        composable("home") {
+            HomeScreen(
+                onSessionsClick = { navController.navigate("session") },
+                onArchiveClick  = { navController.navigate("archive") },
+                onSettingsClick = { navController.navigate("settings") }
+            )
+        }
+
+        // ── Session flow (Setup → Active → Summary) ───────────
+        composable("session") {
+            val uiState    by viewModel.uiState.collectAsStateWithLifecycle()
+            val setupState by viewModel.setupState.collectAsStateWithLifecycle()
+
+            // If we arrive here after a completed session's Summary, reset to Setup
+            LaunchedEffect(Unit) {
+                if (uiState.screen == AppScreen.SUMMARY && !uiState.isSessionActive) {
+                    viewModel.onNewSession()
                 }
-                1 -> ArchiveScreen(
-                    sessions       = sessions,
-                    activeFilter   = filter,
-                    onFilterChange = viewModel::onArchiveFilterChanged
+            }
+
+            // Stop an active session if the user backs out of the session route
+            BackHandler(enabled = uiState.isSessionActive) {
+                viewModel.onStopSession()
+                navController.popBackStack()
+            }
+
+            when (uiState.screen) {
+                AppScreen.SETUP   -> SetupScreen(
+                    state                = setupState,
+                    onTrainingTypeChange = viewModel::onTrainingTypeChanged,
+                    onLissTypeChange     = viewModel::onLissTypeChanged,
+                    onHiiTypeChange      = viewModel::onHiiTypeChanged,
+                    onDurationChange     = viewModel::onDurationChanged,
+                    onPaceMinChange      = viewModel::onPaceMinChanged,
+                    onPaceMaxChange      = viewModel::onPaceMaxChanged,
+                    onUnitSystemChange   = viewModel::onUnitSystemChanged,
+                    onStart              = viewModel::onStartSession
+                )
+                AppScreen.ACTIVE  -> ActiveScreen(
+                    state  = uiState,
+                    onStop = viewModel::onStopSession
+                )
+                AppScreen.SUMMARY -> SummaryScreen(
+                    state        = uiState,
+                    onNewSession = viewModel::onNewSession
                 )
             }
+        }
+
+        // ── Archive ───────────────────────────────────────────
+        composable("archive") {
+            val sessions by viewModel.filteredSessions.collectAsStateWithLifecycle()
+            val filter   by viewModel.archiveFilter.collectAsStateWithLifecycle()
+
+            ArchiveScreen(
+                sessions       = sessions,
+                activeFilter   = filter,
+                onFilterChange = viewModel::onArchiveFilterChanged,
+                onBack         = { navController.popBackStack() }
+            )
+        }
+
+        // ── Settings (skeleton — populated in Milestone 2) ────
+        composable("settings") {
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }
