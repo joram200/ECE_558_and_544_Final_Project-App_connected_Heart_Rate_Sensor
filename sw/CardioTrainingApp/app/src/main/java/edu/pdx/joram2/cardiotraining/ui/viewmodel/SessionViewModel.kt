@@ -49,6 +49,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val repository         = (application as CardioTrainingApp).repository
     private val hrSampleRepository = (application as CardioTrainingApp).hrSampleRepository
     private val settingsRepository = (application as CardioTrainingApp).settingsRepository
+    private val mqttRepository     = (application as CardioTrainingApp).mqttRepository
 
     // Session ID returned by Room after insert; used in M5/6 to associate HR samples.
     private var lastSessionId: Int = 0
@@ -213,10 +214,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
 
         startTrackingService()
+        mqttRepository.connectIfEnabled()
     }
 
     fun onStopSession() {
         stopTrackingService()
+        mqttRepository.disconnect()
 
         val session = activeSession
         val entity = if (session != null) {

@@ -409,3 +409,85 @@ and waiting for the install to settle before launching.
 | `ui/screen/ActiveScreen.kt` | Existing title style changed `titleLarge` → `headlineMedium` |
 | `ui/screen/SummaryScreen.kt` | Added `onBack` param; replaced title `Text` with header Row (back arrow + title) |
 | `ui/AppContent.kt` | Passed `onBack = { navController.popBackStack() }` to SetupScreen and SummaryScreen |
+
+---
+
+## Milestone 5 — MQTT Infrastructure
+
+**Date:** 2026-11-30
+
+### Overview
+
+Added the MQTT client infrastructure layer using the HiveMQ v5 async library.
+`MqttRepository` is an application-scoped singleton that manages the connection
+lifecycle, subscribes to incoming biometric data, and exposes a publish method
+for session config messages. The repository is wired into the session lifecycle
+in `SessionViewModel` but BPM data is not yet consumed — that is Milestone 6.
+
+### Architecture
+
+```
+CardioTrainingApp
+  └── mqttRepository: MqttRepository   ← lazy singleton
+
+MqttRepository(settingsRepository)
+  ├── liveBpm     : MutableStateFlow<Int>      ← latest parsed BPM (0 = idle)
+  ├── isConnected : MutableStateFlow<Boolean>
+  ├── connectIfEnabled()   ← reads monitorEnabled / host / port from settings
+  ├── disconnect()
+  └── publishSessionConfig(payload: String)   ← topic: cardio/session
+
+SessionViewModel
+  ├── onStartSession() → mqttRepository.connectIfEnabled()
+  └── onStopSession()  → mqttRepository.disconnect()
+```
+
+### MQTT Topics
+
+| Topic | Direction | Description |
+|-------|-----------|-------------|
+| `cardio/biometrics` | Subscribe | BPM readings from ESP32 / FPGA monitor |
+| `cardio/session` | Publish | Session config sent to FPGA at session start (M6) |
+
+### Payload Parsing
+
+`parseBpm()` accepts two formats from the ESP32 firmware:
+- Plain integer string: `"72"`
+- JSON object: `{"bpm": 72}`
+
+The plain-integer check runs first (cheaper); JSON is the fallback.
+Any unparseable payload is silently dropped.
+
+### Connection Lifecycle
+
+`connectIfEnabled()` is a synchronous call that reads settings from local
+shadow variables populated eagerly by `init` coroutines. This avoids needing
+a suspend context at the call site while still staying reactive to settings
+changes between sessions.
+
+`disconnect()` nulls the client reference and resets both `isConnected` and
+`liveBpm` so stale readings cannot bleed into the next session.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `gradle/libs.versions.toml` | Added `hivemqMqttClient = "1.3.3"` and library entry |
+| `app/build.gradle.kts` | Added `hivemq-mqtt-client` dependency; added Netty packaging exclusions |
+| `data/MqttRepository.kt` | **New** — HiveMQ v5 async client wrapper |
+| `CardioTrainingApp.kt` | Added `mqttRepository` lazy property |
+| `ui/viewmodel/SessionViewModel.kt` | Injected `mqttRepository`; added connect/disconnect calls |
+
+### Design Decisions Applied
+
+- Decision #8 (MQTT broker config): broker host and port from `SettingsRepository`
+  are shadowed in `MqttRepository.init` so the connection can be established
+  synchronously when a session starts.
+- HiveMQ v5 chosen over Eclipse Paho for MQTT 5 feature support (consistent
+  with the ECE558-PJ2 LightingConsole reference implementation).
+
+### No Changes Required
+
+- UI screens: BPM display and monitor connection indicator deferred to Milestone 7.
+- `SessionUiState`: `currentBpm` and `isMonitorConnected` fields deferred to M6/M7.
+- `HrSampleRepository`: HR sample writes deferred to Milestone 6.
