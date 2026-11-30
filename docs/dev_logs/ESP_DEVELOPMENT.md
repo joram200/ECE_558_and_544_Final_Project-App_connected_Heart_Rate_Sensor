@@ -1,0 +1,167 @@
+# Development Log
+
+> Curated engineering record, not a transcript. If a category doesn't apply, write "None encountered". Don't invent entries.
+
+**Project:** 
+**Author:** 
+**Last updated:** 
+
+## Table of Contents
+
+1. [Overview](#1-overview)
+2. [Architecture and Work Division](#2-architecture-and-work-division)
+3. [Design Decisions](#3-design-decisions)
+4. [Test Strategy and Results](#4-test-strategy-and-results)
+5. [Problems and Resolutions](#5-problems-and-resolutions)
+6. [AI Corrections and Refinements](#6-ai-corrections-and-refinements)
+7. [Milestones](#7-milestones)
+8. [Session Summaries](#8-session-summaries)
+9. [Next Steps](#9-next-steps)
+10. [Appendix](#10-appendix)
+
+---
+
+## 1. Overview
+
+- **Goal:** 
+- **Tech stack:** 
+  - tentative mqtt broker: broker.hivemq.com 
+  - tetative topic :  psu/ece/544-558/FPJ/excercise-biometrics/
+  ### Esp32 (Nhat)
+    - Dev platform : platform IO/VS code
+    - Esp32-32 (Diligent Pmod) and Esp32-s3 microcrontrollers 
+    - Stretch : Drive i2c oled display
+    - Stretch : Heart Rate Sensor Module MAX30102 into i2c + display + esp32-c3 wearable band 
+    - very far stretch (incorporate build from existing projects) : Ollama + Piper local llm (chat ai) and tts (text to speech ai) on a html-server, connected to Mqtt loop via esp32-html
+    - Portland side build 
+  ### Android device (Jose)
+    - Dev platform : Android Studio 
+    - Excercise app
+    - control application to talk to esp via Json-mqtt.   
+  ### Nexys4 A7 fpga (Matt)
+    - Dev platform : vivado/vitis 
+    - Microblaze softcore output data from custom driver to Pmod esp32-32
+    - custom driver 
+    - California side build   
+  ### Peripheral
+    - heartbeat sensor
+    - Diligent Pmod ADC (for robustness)
+
+- **How AI was used:** 
+
+## 2. Architecture and Work Division
+
+**Architecture:** <!-- components, data flow, diagram -->
+
+| Component | Owner (Me / AI / Shared) | Notes |
+|---|---|---|
+| | | |
+
+## 3. Design Decisions
+
+### 3.1 <!-- Title -->
+- **Context:** 
+- **Options considered:** 
+- **Decision and rationale:** 
+- **Tradeoffs:** 
+
+## 4. Test Strategy and Results
+
+- **Strategy:** <!-- levels, tools, what's not tested -->
+
+| Date | Suite / area | Pass | Fail | Notes |
+|---|---|---|---|---|
+| | | | | |
+
+## 5. Problems and Resolutions
+
+| # | Symptom | Investigation | Root cause | Resolution |
+|---|---|---|---|---|
+| 1 | | | | |
+
+## 6. AI Corrections and Refinements
+
+| # | Asked | AI produced | What was wrong | How caught / fixed |
+|---|---|---|---|---|
+| 1 | | | | |
+
+## 7. Milestones
+
+### week 9: Build the individual part (thanksgiving reserved) 
+  - no stretch until core success
+### week 10: Join applications and debug asap (sun-tues reserved for final)
+### week final: Debug, write up and presentation
+
+| # | Milestone | Target date | Completed | Notes |
+|---|---|---|---|---|
+| 1 | Initial Setup & proposal | 22-NOV-26 | | setup git repo/googledrive/proposal, also make a case for nexys since it would be in a backpack|
+|2| MQTT setup on ESP | 29-NOV-26|| this involves the wifi drivers, mqtt drivers; (stretch): i2c driver for display successful connection with android and FPGA|
+|3|FPGA application|29-NOV-26||Hook the hearbeatsensor to the dac and to fpga , write a driver, expose this to the esp32 via i2c or spi IP|
+|4|Android Development| 29-NOV-26||Have android application communicate over MQTT and subscribe/ control heartbeat monitor|
+|5| Join projects, Testing/Debug |06-DEC-26|| allocate several days to debug, so make sure individual parts are done at the end of week 10|
+|6| final debug, writeup, presentation prep|  09-DEC-26 ||Be ready for submission|
+ 
+## 8. Session Summaries
+
+<details>
+<summary>End-of-session prompt for AI</summary>
+
+```
+Summarize this session for my development log. Be factual; don't invent
+anything. Headings: Goal, What was done, Decisions and tradeoffs,
+Troubleshooting, AI corrections, Tests and results, Milestones met,
+Next steps. Write "None" for any that don't apply.
+```
+
+</details>
+
+### Session 24-NOV-2026:
+- MQTT was extracted from PJ2 and a standalone mqtt module created
+- ds_adc.c/h was created with ai assist as a template for the adc control
+- ds_ssd1306.c/h was updated to support a waveform output
+  - some issues with alignment corrected after debug, simple incrementing value was used as test input. 
+  - function accepts a number and a max and outputs a value on the left most pixel, old values are first shifted right
+  - added vertical line support so that pixel show a continuous line instead of one isolated dot per reading. 
+  - the shift updates the display per funciton call
+  - Task support was added
+  - Tested with ds_adc.c to show a adc waveform output on i2c display (simple voltage divider with pot was created on breadboard.)
+  - noted pulse-like patern observed on oled monitor when probe placed on skin
+### Session 27-NOV-2026:
+- diligent ad1 chip was added to breadboard to read the analog signal instead of using esp32
+- ESP api documentation was read for spi implementation, this would be done again for microblaze where the reading is actually handled in the project. this run is a proof of concept, and preparation for ESP-to-FPGA via SPI pmod.
+- ai was used to learn more about freeRTOS queue implementation, this copies the data on peak so we do not risk the hazard of unsynchronized sharing when using a shared global buffer. The technique is to hold the queue handler in one place and present a function to read, this is like reading variables from Kotlin objects. 
+- spi + queue task implementation done in ds_spi.h
+  - atomic: single independent value shared between tasks `_Atomic uint8_t name`
+  - length-1 queue or mutex: struct fields that must update together
+  - longer queue: every value matters and must arrive in order
+- the AD1 was connected to ESP32 s3 on SPI, a task tied together spi readout to wave value for another task to update oled display. this confirmed working SPI and AD1 on breadboard. 
+- verified a flash and workable flash sequence via usb-uart to j2 on the Digilent esp32, needs 3.3v power and ground on j1 as well (hello world base test that updates each second on uart)
+- Next step is to instantiate SPI-AXI IP on boolean board and establish communication. Constraints would be slightly different for Nexys. loop confirmation: make a mqtt 16 bit value display on the FPGA SSEG display.
+### Session 28-NOV-2026:
+- IP BLOCK of embsys in boolean board reconfig to support spi master on fpga (used PJ1 version to minimize area)
+  - reconfig constraint to include Pmod A for ESP32
+  - synthesis successful
+  - needs vitis program to push values to axi_spi at `0x44A1_0000` note, this is axi_lite (maybe issue?)
+- in ESP dev, wifi, mqtt, mqtt_parse, ssd1306, spi_m (spi for AD1) moved to their respective library
+  - confirmed working mqtt to esp32 s3 to oled module (can change the display bar via mqtt)
+  - our line will be fpga -spi-> esp32 -mqtt-> android so heartrate update will be reversed in direction.  
+  - made ds_config.h to hold all gpio  and task repeat rates for all files in libraries to prevent conflict and ease handling multi library files.
+  - needs spi_p (peripheral) module to accept spi data, pend in gpio line, and 
+
+## 9. Next Steps
+
+- [ ] 
+
+## 10. Appendix
+
+### 10.1 Reference Links
+- 
+
+### 10.2 Glossary
+
+| Term | Definition |
+|---|---|
+| | |
+
+### 10.3 Environment and Setup Notes
+<!-- versions, config, how to run -->

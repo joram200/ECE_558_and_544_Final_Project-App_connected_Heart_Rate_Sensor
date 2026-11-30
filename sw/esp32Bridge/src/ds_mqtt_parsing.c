@@ -1,0 +1,113 @@
+#include "freertos/FreeRTOS.h"
+#include "mqtt_client.h"
+#include "esp_log.h"
+#include "esp_event.h"
+#include "esp_check.h"
+#include <string.h>
+#include <stdint.h>
+#include "cJSON.h"
+#include "ds_ssd1306.h"
+#include "ds_mqtt.h"
+
+#define PAYLOAD_BUFFER_SIZE 1024u
+#define TOPIC_BUFFER_SIZE 64u
+
+#define ERR_HANDLE(condition, msg) do{\
+    if(condition){\
+        ESP_LOGE(TAG, "%s", msg);\
+        cJSON_Delete(root);\
+        return ESP_FAIL;}\
+    } while (false)
+
+static const char *TAG = "MQTT_PARSE";
+static uint32_t g_heart_rate; 
+
+static char sPayload[PAYLOAD_BUFFER_SIZE];
+static char sTopic[TOPIC_BUFFER_SIZE];
+
+esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event);
+
+static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err);
+static esp_err_t mqtt_app_parse_payload (char * string);
+static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out);
+
+
+
+esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event) {
+    if (event->topic_len != strlen(TOPIC_CMD) ||
+        memcmp(event->topic, TOPIC_CMD, event->topic_len) != 0) {
+        return ESP_FAIL;   // not our command topic
+    }
+    if (event->data_len >= PAYLOAD_BUFFER_SIZE) {
+        ESP_LOGE(TAG, "payload too large (%d)", event->data_len);
+        return ESP_FAIL;
+    }
+
+    memcpy(sPayload, event->data, event->data_len); // get the payload
+    memcpy(sTopic, event->topic, event->topic_len); // get the topic
+    sPayload[event->data_len] = '\0';
+    sTopic[event->topic_len] = '\0';
+    ESP_LOGI(TAG, "Received [%s]: %s", sTopic, sPayload);
+
+    esp_err_t err = mqtt_app_parse_payload(sPayload);   //parse payload
+    if (err == ESP_OK) {
+        uint8_t value = (g_heart_rate > 255) ? 255 : g_heart_rate;
+        g_oled.wave.level = value;   //update on success
+    }
+    return mqtt_app_publish_response(event,0, err); //respond
+}
+
+static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err){
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL) return ESP_ERR_NO_MEM;
+    esp_err_t retval;
+    cJSON_AddStringToObject(root, "target", "status");
+    if (err == ESP_OK) {
+        cJSON_AddStringToObject(root, "command", "ack");
+        cJSON_AddBoolToObject(root, "ok", true);
+        retval = ESP_OK;
+
+    } else {
+        cJSON_AddStringToObject(root, "command", "error");
+        cJSON_AddBoolToObject(root, "ok", false);
+        cJSON_AddStringToObject(root, "error", "err_map[err].name");
+        retval = ESP_FAIL;
+    }
+
+    cJSON_AddNumberToObject(root, "msg_id", msg_id);
+    char * parsed_msg =cJSON_PrintUnformatted(root) ;
+    esp_mqtt_client_publish(event->client, TOPIC_STATUS,parsed_msg, 0, 1, 0);
+
+    free(parsed_msg);
+    cJSON_Delete(root);
+    return retval;
+}
+
+
+static esp_err_t mqtt_app_parse_payload (char * string){
+    cJSON *root = cJSON_Parse(string);
+    if (root == NULL) {
+        ESP_LOGE(TAG, "Incoming data from mqtt parse failed");
+        return ESP_FAIL;
+    }
+    ERR_HANDLE(
+        (json_get_int(root,"heart_rate", &g_heart_rate) != ESP_OK),
+        "Failed to parse heartrate");
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
+
+static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
+
+    if (!cJSON_IsNumber(item)) {
+        ESP_LOGE(TAG, "'%s' is missing or not a number", key);
+        return ESP_FAIL;
+    }
+
+    *out = item->valueint;
+    return ESP_OK;
+}
+
