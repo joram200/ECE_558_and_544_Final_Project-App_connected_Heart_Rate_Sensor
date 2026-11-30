@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +19,8 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,7 +55,8 @@ fun SetupScreen(
     onPaceMaxChange      : (Double)       -> Unit,
     onUnitSystemChange   : (UnitSystem)   -> Unit,
     onRackingWeightChange: (Double)       -> Unit,
-    onStart              : ()             -> Unit
+    onStart              : ()             -> Unit,
+    onBack               : ()             -> Unit
 ) {
     // Local string state for duration — allows the user to clear the field entirely
     // before typing a new value. Keyed on nothing: the ViewModel only gets notified
@@ -84,6 +89,23 @@ fun SetupScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // ── Header with back arrow ────────────────────────────
+        Row(
+            modifier          = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector        = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+            Text(
+                text  = "New Session",
+                style = MaterialTheme.typography.headlineMedium
+            )
+        }
+
         // ── Training type ─────────────────────────────────────
         Text("Training", style = MaterialTheme.typography.labelLarge)
         LabeledDropdown(
@@ -200,11 +222,13 @@ fun SetupScreen(
                             .weight(1f)
                             .onFocusChanged { focusState ->
                                 if (!focusState.isFocused) {
-                                    val parsedLbs = parseWeightInput(weightText, state.unitSystem)
-                                    if (parsedLbs > 0.0) {
-                                        onRackingWeightChange(parsedLbs)
+                                    val rawValue = weightText.toDoubleOrNull()
+                                    if (rawValue != null && rawValue >= 0.0) {
+                                        onRackingWeightChange(
+                                            parseWeightInput(weightText, state.unitSystem)
+                                        )
                                     } else {
-                                        // Revert to last valid value in current unit
+                                        // Non-numeric input: revert to last valid value
                                         weightText = formatWeightInput(
                                             state.rackingWeightLbs, state.unitSystem
                                         )

@@ -318,3 +318,94 @@ SessionViewModel
 - UI screens: no visible changes — HR data display is deferred to Milestone 7.
 - `TrackingService`, `TrackingRepository`: unchanged; HR ingestion path will be
   added in Milestone 5 (MQTT infrastructure).
+
+---
+
+## Racking Weight — Default and Zero-Weight Fix
+
+**Date:** 2026-11-29
+
+### Changes
+
+Two follow-up corrections to the Racking weight parameter introduced in
+Milestone 3:
+
+1. **Default changed from 45 lbs to 10 lbs** — 45 lbs was an unrealistic
+   default for most users; 10 lbs is a more reasonable starting point.
+
+2. **Zero weight is now accepted** — entering `0` (or `0.0 / 0.00`) in the
+   weight field is valid and commits correctly. Previously the focus-loss handler
+   treated any `parsedLbs <= 0.0` as an invalid / empty field and silently
+   reverted to the last saved value. The fix checks whether the raw text is
+   a parseable non-negative number; only non-numeric input triggers a revert.
+
+   The display guards in `ActiveScreen`, `SummaryScreen`, and `ArchiveScreen`
+   previously used `&& rackingWeightLbs > 0.0` as an extra condition alongside
+   the `lissType == RACKING` / `subType == "Racking"` guard. With zero now a
+   valid weight the extra condition was removed — the session type check alone
+   is sufficient to control visibility.
+
+### Debugging
+
+Build, install, and launch on SM-A135U (Android 12) via ADB. No `FATAL
+EXCEPTION` or `AndroidRuntime` errors in logcat. Normal lifecycle events
+(insets, keyboard show/hide, profile installer) confirm the UI is rendering and
+interactive. The missing `material-icons-core` dependency (back arrow, heart,
+settings gear icons) was identified and fixed during this debug run.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/SetupUiState.kt` | `rackingWeightLbs` default `45.0` → `10.0` |
+| `ui/screen/SetupScreen.kt` | Focus-loss gate changed from `parsedLbs > 0.0` to `rawValue != null && rawValue >= 0.0` |
+| `ui/screen/ActiveScreen.kt` | Removed `&& rackingWeightLbs > 0.0` from weight display guard |
+| `ui/screen/SummaryScreen.kt` | Removed `&& rackingWeightLbs > 0.0` from weight display guard |
+| `ui/screen/ArchiveScreen.kt` | Removed `&& rackingWeightLbs > 0.0` from weight display guard |
+| `gradle/libs.versions.toml` | Added `androidx-compose-material-icons-core` library entry |
+| `app/build.gradle.kts` | Added `material-icons-core` dependency |
+
+---
+
+## Screen Header Consistency — Setup, Active, Summary
+
+**Date:** 2026-11-29
+
+### Changes
+
+The Setup, Active, and Summary screens lacked the header style that the Archive
+and Settings screens already use (`headlineMedium` title + optional back-arrow
+`IconButton` row). Added consistent headers to all three:
+
+| Screen | Back arrow | Title text |
+|--------|-----------|------------|
+| Setup | Yes | "New Session" |
+| Active | No | `buildSessionTitleFromState()` |
+| Summary | Yes | `buildSessionTitleFromState() + " Completed!"` |
+
+The back arrow on Setup and Summary both call `navController.popBackStack()`,
+which exits the `"session"` route and returns to Home. The Active screen
+intentionally has no back arrow; the existing `BackHandler` in `AppContent`
+already handles the system back button during a live session (stops the session
+then pops the route).
+
+### Debugging
+
+Build, install (reinstall required — previous install was dropped by the
+device), and launch on SM-A135U (Android 12) via ADB. No `FATAL EXCEPTION` or
+`AndroidRuntime` errors in logcat.
+
+**Issue observed**: First launch attempt after `installDebug` returned
+`Error type 3: Activity class does not exist`. Root cause was the device
+dropping the APK between the Gradle install step and the `adb shell am start`
+invocation (timing issue, not a code error). Fixed by re-running `installDebug`
+and waiting for the install to settle before launching.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `ui/screen/SetupScreen.kt` | Added `onBack` param; added header Row (back arrow + "New Session") |
+| `ui/screen/ActiveScreen.kt` | Existing title style changed `titleLarge` → `headlineMedium` |
+| `ui/screen/SummaryScreen.kt` | Added `onBack` param; replaced title `Text` with header Row (back arrow + title) |
+| `ui/AppContent.kt` | Passed `onBack = { navController.popBackStack() }` to SetupScreen and SummaryScreen |

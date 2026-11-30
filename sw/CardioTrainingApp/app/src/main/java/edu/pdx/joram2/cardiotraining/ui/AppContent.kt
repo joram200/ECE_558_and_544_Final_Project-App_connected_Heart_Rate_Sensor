@@ -82,7 +82,8 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
                     onPaceMaxChange       = viewModel::onPaceMaxChanged,
                     onUnitSystemChange    = viewModel::onUnitSystemChanged,
                     onRackingWeightChange = viewModel::onRackingWeightChanged,
-                    onStart               = viewModel::onStartSession
+                    onStart               = viewModel::onStartSession,
+                    onBack                = { navController.popBackStack() }
                 )
                 AppScreen.ACTIVE  -> ActiveScreen(
                     state  = uiState,
@@ -90,7 +91,8 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
                 )
                 AppScreen.SUMMARY -> SummaryScreen(
                     state        = uiState,
-                    onNewSession = viewModel::onNewSession
+                    onNewSession = viewModel::onNewSession,
+                    onBack       = { navController.popBackStack() }
                 )
             }
         }

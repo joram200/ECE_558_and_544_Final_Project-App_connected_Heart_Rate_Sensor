@@ -41,7 +41,7 @@ fun ActiveScreen(
         // ── Session header ────────────────────────────────────
         Text(
             text  = buildSessionTitleFromState(state),
-            style = MaterialTheme.typography.titleLarge
+            style = MaterialTheme.typography.headlineMedium
         )
         Text(
             text  = buildSessionSubtitleFromState(state),
@@ -68,7 +68,7 @@ fun ActiveScreen(
                 style = MaterialTheme.typography.bodyLarge
             )
             Text("Distance ${formatDistance(state.distanceMiles, state.unitSystem)}")
-            if (state.lissType == LissType.RACKING && state.rackingWeightLbs > 0.0) {
+            if (state.lissType == LissType.RACKING) {
                 Text("Weight — ${formatWeight(state.rackingWeightLbs, state.unitSystem)}")
             }
         }
