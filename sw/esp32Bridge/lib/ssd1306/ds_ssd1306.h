@@ -50,23 +50,5 @@ esp_err_t ssd1306_init(void);
  */
 void ssd1306_print(char *s);
 
-/// @brief old?
-
-typedef struct {
-    union {             //alias member name
-        char *out;
-        char *l0;
-    };
-    char *l1;
-    char *l2;
-    char *l3;
-    char *l4;
-    char *l5;
-    char *l6;
-    char *l7;
-} disp_line_t;
-
-extern disp_line_t disp;
-
 
 #endif

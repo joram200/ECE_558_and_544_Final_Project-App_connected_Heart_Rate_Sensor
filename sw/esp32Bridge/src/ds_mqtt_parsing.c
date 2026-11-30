@@ -8,6 +8,8 @@
 #include "cJSON.h"
 #include "ds_ssd1306.h"
 #include "ds_mqtt.h"
+#include "ds_spi_p.h"
+
 
 #define PAYLOAD_BUFFER_SIZE 1024u
 #define TOPIC_BUFFER_SIZE 64u
@@ -25,22 +27,23 @@ static uint32_t g_heart_rate;
 static char sPayload[PAYLOAD_BUFFER_SIZE];
 static char sTopic[TOPIC_BUFFER_SIZE];
 
-esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event);
-
 static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err);
 static esp_err_t mqtt_app_parse_payload (char * string);
 static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out);
 
+//public functions
+void onEventData_Handle(const esp_mqtt_event_handle_t event);
+esp_err_t onSPINotifyPublish (void); 
 
 
-esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event) {
+void onEventData_Handle(const esp_mqtt_event_handle_t event) {
     if (event->topic_len != strlen(TOPIC_CMD) ||
         memcmp(event->topic, TOPIC_CMD, event->topic_len) != 0) {
-        return ESP_FAIL;   // not our command topic
+        return;
     }
     if (event->data_len >= PAYLOAD_BUFFER_SIZE) {
         ESP_LOGE(TAG, "payload too large (%d)", event->data_len);
-        return ESP_FAIL;
+        return;
     }
 
     memcpy(sPayload, event->data, event->data_len); // get the payload
@@ -54,7 +57,10 @@ esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event) {
         uint8_t value = (g_heart_rate > 255) ? 255 : g_heart_rate;
         g_oled.wave.level = value;   //update on success
     }
-    return mqtt_app_publish_response(event,0, err); //respond
+    err = mqtt_app_publish_response(event,0, err); //respond
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "publish response failed" );
+    }
 }
 
 static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err){
@@ -110,4 +116,21 @@ static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out)
     *out = item->valueint;
     return ESP_OK;
 }
+
+esp_err_t onSPINotifyPublish (void){
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL) return ESP_ERR_NO_MEM;
+
+    uint16_t SPIval = 0;
+    xQueuePeek(SPIpdev.rx_queue, &SPIval, 0);
+
+    cJSON_AddNumberToObject(root, "heart_rate", SPIval);
+
+    char * payload =cJSON_PrintUnformatted(root) ;
+    mqtt_publish(TOPIC_CMD, payload, 0, 1, 0);
+
+    free(payload);
+    cJSON_Delete(root);
+    return ESP_OK;
+} 
 

@@ -4,7 +4,7 @@
  *
  * Connects to the broker named in the embedded network_config.json, subscribes to the
  * command topic and dispatches MQTT events through a table of replaceable callbacks
- * (g_mqttHandle). The data callback is the hook where incoming commands are handled;
+ * (mqtt.handle). The data callback is the hook where incoming commands are handled;
  * the default one only logs the message.
  *
  * @author Nhat Nguyen, Claude comments
@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include "cJSON.h"
 #include "ds_mqtt.h"
-#include "ds_mqtt_parsing.h"
+
 
 /* ------------------------------------------------------------------------- */
 /*  Definitions                                                              */
@@ -32,8 +32,8 @@
 /*  Global and static objects                                                */
 /* ------------------------------------------------------------------------- */
 
-/** @brief Active callback table; filled with the defaults by mqtt_app_start(). */
-mqtt_event_handler_t g_mqttHandle;
+/** @brief Active callback table; filled with the defaults by mqtt_app_start(). and notify/callback options */
+mqtt_globals_t mqtt;
 
 /** @brief Handle of the ESP-MQTT client created by mqtt_app_start(). */
 static esp_mqtt_client_handle_t s_mqtt_client = NULL;
@@ -68,6 +68,9 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
 /* Configuration */
 static esp_err_t mqtt_get_config(void);
+
+/* optional task */
+static void vTASK_publish_on_notify (void *CallBackRef);
 
 /* Public API (declared in ds_mqtt.h): mqtt_app_start() */
 
@@ -109,7 +112,6 @@ static void mqtt_onEventData(esp_mqtt_event_handle_t event){
     ESP_LOGI(TAG, "TEST data: topic=%.*s payload=%.*s",
              event->topic_len, event->topic,
              event->data_len, event->data);
-    onEventData_Handle(event);
 }
 
 /**
@@ -127,7 +129,7 @@ static void mqtt_onError(esp_mqtt_event_handle_t event){
 /* ------------------------------------------------------------------------- */
 
 /**
- * @brief  ESP-MQTT event callback; forwards each event to the matching entry of g_mqttHandle.
+ * @brief  ESP-MQTT event callback; forwards each event to the matching entry of mqtt.handle.
  *
  *   - MQTT_EVENT_CONNECTED:    calls onConnected.
  *   - MQTT_EVENT_DISCONNECTED: calls onDisconnected.
@@ -148,20 +150,20 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
     switch ((esp_mqtt_event_id_t)event_id) {
         case MQTT_EVENT_CONNECTED:
-            if (g_mqttHandle.onConnected)
-                g_mqttHandle.onConnected(event);
+            if (mqtt.handle.onConnected)
+                mqtt.handle.onConnected(event);
             break;
         case MQTT_EVENT_DISCONNECTED:
-            if (g_mqttHandle.onDisconnected)
-                g_mqttHandle.onDisconnected(event);
+            if (mqtt.handle.onDisconnected)
+                mqtt.handle.onDisconnected(event);
             break;
         case MQTT_EVENT_DATA:
-            if (g_mqttHandle.onEventData)
-                g_mqttHandle.onEventData(event);
+            if (mqtt.handle.onEventData)
+                mqtt.handle.onEventData(event);
             break;
         case MQTT_EVENT_ERROR:
-            if (g_mqttHandle.onError)
-                g_mqttHandle.onError(event);
+            if (mqtt.handle.onError)
+                mqtt.handle.onError(event);
             break;
         default:
             break;
@@ -231,10 +233,17 @@ esp_err_t mqtt_app_start(void) {
 
 
     // install the default callbacks
-    g_mqttHandle.onConnected = mqtt_onConnected;
-    g_mqttHandle.onDisconnected = mqtt_onDisonnected;
-    g_mqttHandle.onEventData = mqtt_onEventData;
-    g_mqttHandle.onError = mqtt_onError;
+    if (mqtt.handle.onConnected == NULL)
+        mqtt.handle.onConnected = mqtt_onConnected;
+
+    if (mqtt.handle.onConnected == NULL)
+        mqtt.handle.onDisconnected = mqtt_onDisonnected;
+
+    if (mqtt.handle.onConnected == NULL)
+        mqtt.handle.onEventData = mqtt_onEventData;
+
+    if (mqtt.handle.onConnected == NULL)
+        mqtt.handle.onError = mqtt_onError;
 
     ESP_RETURN_ON_ERROR(mqtt_get_config(), TAG, "failed to load MQTT config");
 
@@ -260,5 +269,45 @@ esp_err_t mqtt_app_start(void) {
         NULL)
     );
 
+
+    if (mqtt.onNotifyPublish != NULL && mqtt.notify != NULL){
+    xTaskCreate(
+        vTASK_publish_on_notify, 
+        "publish_notify", 
+        4096, 
+        NULL, 
+        5,
+        mqtt.notify);
+    }
     return esp_mqtt_client_start(s_mqtt_client); //xTaskCreate lives here in this esp wrapper
+}
+
+
+
+esp_err_t mqtt_publish(const char *topic, const char *data, int len,
+                       int qos, int retain)
+{
+    if (s_mqtt_client == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (topic == NULL || (data == NULL && len > 0)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    int msg_id = esp_mqtt_client_publish(s_mqtt_client, topic, data, len,
+                                         qos, retain);
+    return (msg_id < 0) ? ESP_FAIL : ESP_OK;
+}
+
+static void vTASK_publish_on_notify (void *CallBackRef){
+    (void) CallBackRef;
+    for(;;){
+        //notifies on SPIpdev.onSPINotify 
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY); 
+        if (mqtt.onNotifyPublish != NULL){
+        if (mqtt.onNotifyPublish() != ESP_OK) {
+            ESP_LOGE(TAG,"mqtt update from spi failed");
+        };
+        }
+    }
 }

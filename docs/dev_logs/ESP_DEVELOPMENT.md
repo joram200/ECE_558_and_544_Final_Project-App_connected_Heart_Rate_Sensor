@@ -77,8 +77,8 @@
 
 | # | Symptom | Investigation | Root cause | Resolution |
 |---|---|---|---|---|
-| 1 | | | | |
-
+| 1 | sck did not fire from fpga| cheked wire ok| Typo in top file | fix the typo  `esp_clk` -> `esp_sck` |
+|
 ## 6. AI Corrections and Refinements
 
 | # | Asked | AI produced | What was wrong | How caught / fixed |
@@ -147,6 +147,18 @@ Next steps. Write "None" for any that don't apply.
   - our line will be fpga -spi-> esp32 -mqtt-> android so heartrate update will be reversed in direction.  
   - made ds_config.h to hold all gpio  and task repeat rates for all files in libraries to prevent conflict and ease handling multi library files.
   - needs spi_p (peripheral) module to accept spi data, pend in gpio line, and 
+
+### Session 29-NOV-2026:
+- created spi peripheral (slave) module to library with queues for rx and tx 
+  - originally used a funarg to inject functions (like lamda) into spi task but this is changed to a generic tasknotify.
+  - bundled all shared globals into `SPIpdev`
+  - many wires connecting between different libraries can be hard to keep track of
+- added a on notifyPublish task to mqtt library, task handle and funcition is pushed in before mqtt_init (mqtt_app_start)
+- ai used to make a test for microblaze software, this push values to axi_spi at `0x44A1_0000`, this outputs to a pmod that the peripheral esp32 listen in on and pubhlish to mqtt.
+  - issue with sck pin, ai generated ai_gpio_spi_test.c to count gpio edges and verify pin issues. 
+- Full loop confirmed to work with spi test application on mb `ai_mb_spi_test.c`: fpga -spi-> esp32-s3 -topic/cmd-> mqtt broker -topic/cmd-> esp32-s3 -i2c-> oled
+  - config SPI length 8 , mode 2, 
+  
 
 ## 9. Next Steps
 

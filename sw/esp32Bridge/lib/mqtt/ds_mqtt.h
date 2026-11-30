@@ -31,6 +31,11 @@ typedef struct {
     void (*onError)         (esp_mqtt_event_handle_t event);
 }mqtt_event_handler_t;
 
+typedef struct{
+    esp_err_t (*onNotifyPublish) (void);
+    TaskHandle_t *notify; 
+    mqtt_event_handler_t handle;
+}mqtt_globals_t ;
 
 /**
  * @brief Active callback table.
@@ -38,7 +43,7 @@ typedef struct {
  * Filled with the default callbacks by mqtt_app_start(). To replace a handler, assign it
  * after mqtt_app_start() has been called, e.g. `s_mqttHandle.onEventData = my_handler;`.
  */
-extern mqtt_event_handler_t g_mqttHandle;
+extern mqtt_globals_t mqtt;
 
 
 /**
@@ -55,6 +60,32 @@ extern mqtt_event_handler_t g_mqttHandle;
  *   - otherwise the result of esp_mqtt_client_start()
  */
 esp_err_t mqtt_app_start(void);
+
+
+/**
+ * @brief  Publishes a message to an MQTT topic.
+ *
+ * Wraps esp_mqtt_client_publish() so other modules can publish without access
+ * to the client handle. This call can block on network operations, so avoid it
+ * in time-critical tasks. Do not call it from an ISR. MQTT setup must be
+ * complete before calling, and the client must not be destroyed during the call.
+ *
+ * @param[in]  topic   Null-terminated topic string.
+ * @param[in]  data    Payload. May be NULL only if len is 0.
+ * @param[in]  len     Payload length in bytes. If 0 and data is not NULL, the
+ *                     length is taken from strlen(data), so data must be
+ *                     null-terminated. Pass the actual length for binary data.
+ * @param[in]  qos     Quality of service level: 0, 1 or 2.
+ * @param[in]  retain  Nonzero to have the broker retain the message for future
+ *                     subscribers, 0 otherwise.
+ *
+ * @return
+ *   - ESP_OK                 if the publish call was accepted (does not confirm delivery)
+ *   - ESP_ERR_INVALID_STATE  if the client handle is NULL
+ *   - ESP_ERR_INVALID_ARG    if topic is NULL, or data is NULL while len is greater than 0
+ *   - ESP_FAIL               if esp_mqtt_client_publish() returned an error
+ */
+esp_err_t mqtt_publish(const char *topic, const char *data, int len, int qos, int retain);
 
 extern char TOPIC_CMD [];
 extern char TOPIC_STATUS [];

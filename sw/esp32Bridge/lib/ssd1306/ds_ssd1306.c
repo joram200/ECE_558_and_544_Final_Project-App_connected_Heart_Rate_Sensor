@@ -33,17 +33,6 @@
 ssd1306_t g_oled;
 char waveform_buf[20];
 
-char str_full[128] = {0};
-
-disp_line_t disp = {{ &str_full[0]},
-                        &str_full[16],
-                        &str_full[32],
-                        &str_full[48],
-                        &str_full[64],
-                        &str_full[80],
-                        &str_full[96],
-                        &str_full[112]};
-
 
 #define SSD1306_MODE_CMD 0x00   //mode select following dev_addr
 #define SSD1306_MODE_MEM 0x40

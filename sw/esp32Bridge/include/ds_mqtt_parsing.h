@@ -2,6 +2,8 @@
 #define DS_MQTT_PARSING_H
 
 
-esp_err_t onEventData_Handle(const esp_mqtt_event_handle_t event);
+void onEventData_Handle(const esp_mqtt_event_handle_t event);
+
+esp_err_t onSPINotifyPublish (void); 
 
 #endif 
