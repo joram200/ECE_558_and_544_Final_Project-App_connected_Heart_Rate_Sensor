@@ -17,5 +17,7 @@ data class SessionEntity(
     val timeTooFastMs: Long,
     val timeTooSlowMs: Long,
     val numIntervals: Int = 0,
+    // Racking-only: carried load in lbs; 0.0 for all other session types
+    val rackingWeightLbs: Double = 0.0,
     val timestamp: Long = System.currentTimeMillis()
 )

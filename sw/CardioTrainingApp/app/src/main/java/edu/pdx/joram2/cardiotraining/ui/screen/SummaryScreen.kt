@@ -15,11 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
+import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionSubtitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionTitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.formatDistance
 import edu.pdx.joram2.cardiotraining.ui.util.formatElapsed
 import edu.pdx.joram2.cardiotraining.ui.util.formatSpeed
+import edu.pdx.joram2.cardiotraining.ui.util.formatWeight
 
 @Composable
 fun SummaryScreen(
@@ -59,6 +61,9 @@ fun SummaryScreen(
             Text("Too Slow  — ${formatElapsed(state.timeTooSlowMs)}")
             HorizontalDivider()
             Text("Distance: ${formatDistance(state.distanceMiles, state.unitSystem)}")
+            if (state.lissType == LissType.RACKING && state.rackingWeightLbs > 0.0) {
+                Text("Weight:   ${formatWeight(state.rackingWeightLbs, state.unitSystem)}")
+            }
             if (state.distanceMiles > 0.0 && state.elapsedTimeMs > 0L) {
                 val avgMph = state.distanceMiles / (state.elapsedTimeMs / 3_600_000.0)
                 val midMph = (state.paceMinMph + state.paceMaxMph) / 2.0

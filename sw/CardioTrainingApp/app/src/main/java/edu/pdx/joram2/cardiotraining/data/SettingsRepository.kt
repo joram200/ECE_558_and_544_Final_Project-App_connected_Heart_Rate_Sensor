@@ -19,9 +19,11 @@ class SettingsRepository(private val context: Context) {
         val KEY_MONITOR_ENABLED = booleanPreferencesKey("monitor_enabled")
         val KEY_BROKER_HOST     = stringPreferencesKey("broker_host")
         val KEY_BROKER_PORT     = intPreferencesKey("broker_port")
+        val KEY_DATE_OF_BIRTH   = stringPreferencesKey("date_of_birth")
 
-        const val DEFAULT_BROKER_HOST = "192.168.1.100"
-        const val DEFAULT_BROKER_PORT = 1883
+        const val DEFAULT_BROKER_HOST   = "192.168.1.100"
+        const val DEFAULT_BROKER_PORT   = 1883
+        const val DEFAULT_DATE_OF_BIRTH = "1995-01-01"   // ISO-8601 (YYYY-MM-DD)
     }
 
     val monitorEnabled: Flow<Boolean> = context.dataStore.data
@@ -33,6 +35,9 @@ class SettingsRepository(private val context: Context) {
     val brokerPort: Flow<Int> = context.dataStore.data
         .map { it[KEY_BROKER_PORT] ?: DEFAULT_BROKER_PORT }
 
+    val dateOfBirth: Flow<String> = context.dataStore.data
+        .map { it[KEY_DATE_OF_BIRTH] ?: DEFAULT_DATE_OF_BIRTH }
+
     suspend fun setMonitorEnabled(enabled: Boolean) {
         context.dataStore.edit { it[KEY_MONITOR_ENABLED] = enabled }
     }
@@ -43,5 +48,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setBrokerPort(port: Int) {
         context.dataStore.edit { it[KEY_BROKER_PORT] = port }
+    }
+
+    suspend fun setDateOfBirth(dob: String) {
+        context.dataStore.edit { it[KEY_DATE_OF_BIRTH] = dob }
     }
 }

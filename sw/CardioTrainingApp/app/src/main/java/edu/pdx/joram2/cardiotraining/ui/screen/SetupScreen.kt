@@ -36,19 +36,22 @@ import edu.pdx.joram2.cardiotraining.data.SetupUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.UnitSystem
 import edu.pdx.joram2.cardiotraining.ui.util.formatPaceInput
+import edu.pdx.joram2.cardiotraining.ui.util.formatWeightInput
 import edu.pdx.joram2.cardiotraining.ui.util.parsePaceInput
+import edu.pdx.joram2.cardiotraining.ui.util.parseWeightInput
 
 @Composable
 fun SetupScreen(
-    state               : SetupUiState,
-    onTrainingTypeChange: (TrainingType) -> Unit,
-    onLissTypeChange    : (LissType)     -> Unit,
-    onHiiTypeChange     : (HiiType)      -> Unit,
-    onDurationChange    : (Int)          -> Unit,
-    onPaceMinChange     : (Double)       -> Unit,
-    onPaceMaxChange     : (Double)       -> Unit,
-    onUnitSystemChange  : (UnitSystem)   -> Unit,
-    onStart             : ()             -> Unit
+    state                : SetupUiState,
+    onTrainingTypeChange : (TrainingType) -> Unit,
+    onLissTypeChange     : (LissType)     -> Unit,
+    onHiiTypeChange      : (HiiType)      -> Unit,
+    onDurationChange     : (Int)          -> Unit,
+    onPaceMinChange      : (Double)       -> Unit,
+    onPaceMaxChange      : (Double)       -> Unit,
+    onUnitSystemChange   : (UnitSystem)   -> Unit,
+    onRackingWeightChange: (Double)       -> Unit,
+    onStart              : ()             -> Unit
 ) {
     // Local string state for duration — allows the user to clear the field entirely
     // before typing a new value. Keyed on nothing: the ViewModel only gets notified
@@ -62,6 +65,12 @@ fun SetupScreen(
     }
     var paceMaxText by remember(state.lissType, state.unitSystem) {
         mutableStateOf(formatPaceInput(state.paceMaxMph, state.unitSystem))
+    }
+
+    // Weight text field — keyed on (lissType, unitSystem) so toggling Imperial ↔ Metric
+    // re-initialises the display value from the internally stored lbs value.
+    var weightText by remember(state.lissType, state.unitSystem) {
+        mutableStateOf(formatWeightInput(state.rackingWeightLbs, state.unitSystem))
     }
 
     // Per-type default pace ranges in mph (for focus-loss fallback)
@@ -173,6 +182,38 @@ fun SetupScreen(
                         }
                 )
                 Text(if (state.unitSystem == UnitSystem.IMPERIAL) "mph" else "m/s")
+            }
+
+            // ── Racking weight ────────────────────────────────
+            if (state.lissType == LissType.RACKING) {
+                Text("Weight", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment     = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value           = weightText,
+                        onValueChange   = { weightText = it },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine      = true,
+                        modifier        = Modifier
+                            .weight(1f)
+                            .onFocusChanged { focusState ->
+                                if (!focusState.isFocused) {
+                                    val parsedLbs = parseWeightInput(weightText, state.unitSystem)
+                                    if (parsedLbs > 0.0) {
+                                        onRackingWeightChange(parsedLbs)
+                                    } else {
+                                        // Revert to last valid value in current unit
+                                        weightText = formatWeightInput(
+                                            state.rackingWeightLbs, state.unitSystem
+                                        )
+                                    }
+                                }
+                            }
+                    )
+                    Text(if (state.unitSystem == UnitSystem.IMPERIAL) "lbs" else "kg")
+                }
             }
         }
 

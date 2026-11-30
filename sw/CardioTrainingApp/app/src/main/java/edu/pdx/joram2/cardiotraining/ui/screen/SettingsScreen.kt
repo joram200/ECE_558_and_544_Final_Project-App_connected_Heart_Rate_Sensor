@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
@@ -27,8 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import edu.pdx.joram2.cardiotraining.data.SettingsRepository
 import edu.pdx.joram2.cardiotraining.data.SettingsUiState
+import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(
@@ -36,18 +38,20 @@ fun SettingsScreen(
     onMonitorEnabledChanged: (Boolean) -> Unit,
     onBrokerHostChanged    : (String)  -> Unit,
     onBrokerPortChanged    : (Int)     -> Unit,
+    onDateOfBirthChanged   : (String)  -> Unit,
     onBack                 : ()        -> Unit
 ) {
-    // Local text state so the user can edit without committing on every keystroke.
-    // Keyed on state.brokerHost / state.brokerPort so fields reset if another
-    // process (or a future settings reset) changes the persisted value.
-    var hostText by remember(state.brokerHost) { mutableStateOf(state.brokerHost) }
-    var portText by remember(state.brokerPort) { mutableStateOf(state.brokerPort.toString()) }
+    // Local text state — committed to DataStore on focus loss only.
+    // Keyed on the persisted value so they reset if settings change externally.
+    var hostText by remember(state.brokerHost)   { mutableStateOf(state.brokerHost) }
+    var portText by remember(state.brokerPort)   { mutableStateOf(state.brokerPort.toString()) }
+    var dobText  by remember(state.dateOfBirth)  { mutableStateOf(state.dateOfBirth) }
 
     Column(
         modifier            = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ── Header with back arrow ────────────────────────────
@@ -66,6 +70,29 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineMedium
             )
         }
+
+        HorizontalDivider()
+
+        // ── Profile ───────────────────────────────────────────
+        // Date of birth is used to compute max heart rate (220 − age),
+        // which determines the HR target zones for all session types.
+        Text("Profile", style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            value         = dobText,
+            onValueChange = { dobText = it },
+            label         = { Text("Date of Birth (YYYY-MM-DD)") },
+            singleLine    = true,
+            modifier      = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focus ->
+                    if (!focus.isFocused) {
+                        val valid = try { LocalDate.parse(dobText); true }
+                                    catch (_: Exception) { false }
+                        if (valid) onDateOfBirthChanged(dobText.trim())
+                        else       dobText = state.dateOfBirth
+                    }
+                }
+        )
 
         HorizontalDivider()
 
@@ -108,21 +135,18 @@ fun SettingsScreen(
         )
 
         OutlinedTextField(
-            value         = portText,
-            onValueChange = { portText = it },
-            label         = { Text("Port") },
-            singleLine    = true,
+            value           = portText,
+            onValueChange   = { portText = it },
+            label           = { Text("Port") },
+            singleLine      = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier      = Modifier
+            modifier        = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focus ->
                     if (!focus.isFocused) {
                         val parsed = portText.toIntOrNull()
-                        if (parsed != null && parsed in 1..65535) {
-                            onBrokerPortChanged(parsed)
-                        } else {
-                            portText = state.brokerPort.toString()
-                        }
+                        if (parsed != null && parsed in 1..65535) onBrokerPortChanged(parsed)
+                        else portText = state.brokerPort.toString()
                     }
                 }
         )

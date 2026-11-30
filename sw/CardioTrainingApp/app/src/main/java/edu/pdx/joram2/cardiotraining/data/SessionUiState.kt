@@ -40,5 +40,7 @@ data class SessionUiState(
     val timeTooFastMs: Long       = 0L,
     val timeTooSlowMs: Long       = 0L,
 
-    val isSessionActive: Boolean  = false
+    val isSessionActive: Boolean  = false,
+    // Racking-only: carried load, stored in lbs regardless of unitSystem
+    val rackingWeightLbs: Double  = 0.0
 )

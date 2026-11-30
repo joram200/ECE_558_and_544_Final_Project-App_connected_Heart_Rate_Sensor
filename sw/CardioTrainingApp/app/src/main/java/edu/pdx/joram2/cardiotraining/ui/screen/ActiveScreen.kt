@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
+import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionSubtitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionTitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.formatDistance
 import edu.pdx.joram2.cardiotraining.ui.util.formatElapsed
 import edu.pdx.joram2.cardiotraining.ui.util.formatPaceStatus
 import edu.pdx.joram2.cardiotraining.ui.util.formatSpeed
+import edu.pdx.joram2.cardiotraining.ui.util.formatWeight
 import edu.pdx.joram2.cardiotraining.ui.util.paceStatusColor
 
 @Composable
@@ -66,6 +68,9 @@ fun ActiveScreen(
                 style = MaterialTheme.typography.bodyLarge
             )
             Text("Distance ${formatDistance(state.distanceMiles, state.unitSystem)}")
+            if (state.lissType == LissType.RACKING && state.rackingWeightLbs > 0.0) {
+                Text("Weight — ${formatWeight(state.rackingWeightLbs, state.unitSystem)}")
+            }
         }
 
         // ── HII live metrics ──────────────────────────────────

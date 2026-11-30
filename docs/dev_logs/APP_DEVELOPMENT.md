@@ -136,3 +136,104 @@ SettingsScreen (Composable)
   `AppScreen` enum continues to govern the Setup/Active/Summary sub-flow.
 - `SessionUiState.kt`, all domain models, database, and service classes:
   unchanged.
+
+---
+
+## Milestone 3 — Domain Model Refactoring + Racking Weight
+
+**Date:** 2026-11-26
+
+### Overview
+
+Refactored the domain model hierarchy to support heart-rate-based training zones
+computed from the user's maximum heart rate (`maxHR = 220 − age`). Date of birth
+is now stored in Settings via DataStore. Added a weight parameter to the Racking
+exercise type with full Imperial/Metric unit conversion support.
+
+### Heart Rate Zone Science
+
+| Zone | % of maxHR | Used by |
+|------|-----------|---------|
+| Aerobic / Endurance | 70–80 % | Running, Racking (LISS) |
+| VO₂Max | 85–95 % | VO2Max (HII) |
+| Anaerobic | 95–100 % | Anaerobic (HII) |
+
+`maxHR` is derived at session start: `maxHR = 220 − age`, where age is calculated
+in whole years from the user's stored ISO-8601 date of birth using
+`java.time.Period.between(LocalDate.parse(dob), LocalDate.now())`.
+
+### Architecture
+
+```
+SettingsRepository
+  └── dateOfBirth: Flow<String>   ← ISO-8601, e.g. "1995-01-01"
+
+SessionViewModel
+  └── maxHr: StateFlow<Int>       ← derived eagerly from dateOfBirth
+        SharingStarted.Eagerly ensures value is ready when onStartSession() fires
+        Fallback: 190 bpm if DOB not set
+
+TrainingSession (interface)
+  ├── hrTargetMin: Int
+  ├── hrTargetMax: Int
+  └── updatePaceStatus(bpm: Int)   ← HR-based overload
+
+LowIntensitySteadyState (open class)
+  ├── updatePaceStatus(speedMph: Double)   ← GPS/speed-based
+  └── updatePaceStatus(bpm: Int)           ← HR-based (interface impl)
+
+HighIntensityInterval (abstract class)
+  └── updatePaceStatus(bpm: Int)           ← HR-based only
+
+Concrete classes (all receive maxHr at construction):
+  Running   — 70–80 % maxHR, default pace 5.0–6.0 mph
+  Racking   — 70–80 % maxHR, default pace 3.5–4.5 mph, weightLbs param
+  VO2Max    — 85–95 % maxHR, 4 intervals
+  Anaerobic — 95–100 % maxHR, 6 intervals
+```
+
+### Racking Weight Parameter
+
+- Stored internally in Imperial (lbs) in both `SetupUiState` and `SessionEntity`.
+- `SetupScreen` weight input is keyed on `remember(state.lissType, state.unitSystem)`
+  so the displayed value reconverts automatically when the unit toggle changes.
+- Display helpers in `FormatUtils.kt`:
+  - `formatWeight(lbs, unitSystem)` — formatted display string
+  - `formatWeightInput(lbs, unitSystem)` — numeric string for text field initialisation
+  - `parseWeightInput(input, unitSystem)` — parses user input back to lbs
+- Room DB migrated from version 2 → 3: `ALTER TABLE sessions ADD COLUMN rackingWeightLbs REAL NOT NULL DEFAULT 0.0`
+- Archive screen always displays weight in lbs (no live unit state available there).
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/domain/TrainingSession.kt` | Added `hrTargetMin`, `hrTargetMax`, `updatePaceStatus(bpm)` to interface |
+| `data/domain/LowIntensitySteadyState.kt` | Added HR target constructor params; added `updatePaceStatus(bpm)` overload |
+| `data/domain/HighIntensityInterval.kt` | Added HR target constructor params; added `updatePaceStatus(bpm)` |
+| `data/domain/Running.kt` | Accepts `maxHr`; sets aerobic zone 70–80 % |
+| `data/domain/Racking.kt` | Accepts `maxHr`; sets aerobic zone 70–80 %; added `weightLbs` param |
+| `data/domain/VO2Max.kt` | Accepts `maxHr`; sets VO₂Max zone 85–95 % |
+| `data/domain/Anaerobic.kt` | Accepts `maxHr`; sets anaerobic zone 95–100 % |
+| `data/SettingsRepository.kt` | Added `KEY_DATE_OF_BIRTH`, `DEFAULT_DATE_OF_BIRTH`, `dateOfBirth` flow, `setDateOfBirth()` |
+| `data/SettingsUiState.kt` | Added `dateOfBirth: String` field |
+| `data/SetupUiState.kt` | Added `rackingWeightLbs: Double` field |
+| `data/SessionUiState.kt` | Added `rackingWeightLbs: Double` field |
+| `data/db/SessionEntity.kt` | Added `rackingWeightLbs: Double` column |
+| `data/db/AppDatabase.kt` | Bumped to version 3; added `MIGRATION_2_3` |
+| `ui/util/FormatUtils.kt` | Added `formatWeight`, `formatWeightInput`, `parseWeightInput` |
+| `ui/viewmodel/SessionViewModel.kt` | Added `maxHr` StateFlow; `computeMaxHr()`; passes `maxHr` to all constructors; added `onRackingWeightChanged()` |
+| `ui/viewmodel/SettingsViewModel.kt` | 4-flow combine; added `onDateOfBirthChanged()` |
+| `ui/screen/SettingsScreen.kt` | Added DOB `OutlinedTextField`; Profile section; `verticalScroll` |
+| `ui/screen/SetupScreen.kt` | Added weight input field for Racking; unit-aware reconversion |
+| `ui/screen/ActiveScreen.kt` | Shows weight line when Racking session active |
+| `ui/screen/SummaryScreen.kt` | Shows weight line in LISS/Racking summary |
+| `ui/screen/ArchiveScreen.kt` | Shows weight (lbs) in Racking archive cards |
+| `ui/AppContent.kt` | Passes `onRackingWeightChange` and `onDateOfBirthChanged` callbacks |
+
+### Design Decisions Applied
+
+- Decision #3 (HR zones): All training types now compute and enforce HR target
+  ranges derived from the user's physiological maximum heart rate.
+- Decision #2 (Settings): DOB field added to the existing Settings screen;
+  no additional screen needed.

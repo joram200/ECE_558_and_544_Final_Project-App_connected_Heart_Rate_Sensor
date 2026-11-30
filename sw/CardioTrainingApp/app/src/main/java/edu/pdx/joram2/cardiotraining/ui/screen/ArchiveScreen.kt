@@ -27,6 +27,7 @@ import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.db.SessionEntity
 import edu.pdx.joram2.cardiotraining.ui.util.formatElapsed
 import edu.pdx.joram2.cardiotraining.ui.util.formatTimestamp
+import edu.pdx.joram2.cardiotraining.ui.util.formatWeight
 
 @Composable
 fun ArchiveScreen(
@@ -134,6 +135,10 @@ fun ArchiveCard(session: SessionEntity) {
                     Text("vs Target: ${if (diffMph >= 0) "+" else ""}${"%.2f mph".format(diffMph)}")
                 }
                 Text("Pace range: %.1f – %.1f mph".format(session.paceMinMph, session.paceMaxMph))
+                if (session.subType == "Racking" && session.rackingWeightLbs > 0.0) {
+                    // Archive always displays in Imperial (lbs) — no live unit state available here
+                    Text("Weight: ${"%.1f lbs".format(session.rackingWeightLbs)}")
+                }
             }
 
             // ── HII-only breakdown ────────────────────────────

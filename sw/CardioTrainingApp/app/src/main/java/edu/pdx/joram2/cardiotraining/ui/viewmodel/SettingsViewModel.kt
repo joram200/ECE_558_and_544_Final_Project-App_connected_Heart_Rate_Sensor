@@ -20,12 +20,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<SettingsUiState> = combine(
         settings.monitorEnabled,
         settings.brokerHost,
-        settings.brokerPort
-    ) { enabled, host, port ->
+        settings.brokerPort,
+        settings.dateOfBirth
+    ) { enabled, host, port, dob ->
         SettingsUiState(
             monitorEnabled = enabled,
             brokerHost     = host,
-            brokerPort     = port
+            brokerPort     = port,
+            dateOfBirth    = dob
         )
     }.stateIn(
         scope        = viewModelScope,
@@ -43,6 +45,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun onBrokerPortChanged(port: Int) {
         viewModelScope.launch { settings.setBrokerPort(port) }
+    }
+
+    fun onDateOfBirthChanged(dob: String) {
+        viewModelScope.launch { settings.setDateOfBirth(dob) }
     }
 
     companion object {

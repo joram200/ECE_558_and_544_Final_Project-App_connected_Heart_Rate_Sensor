@@ -43,6 +43,23 @@ fun parsePaceInput(input: String, unitSystem: UnitSystem): Double {
     return if (unitSystem == UnitSystem.IMPERIAL) raw else raw / 0.44704
 }
 
+fun formatWeight(lbs: Double, unitSystem: UnitSystem): String =
+    if (unitSystem == UnitSystem.IMPERIAL)
+        "%.1f lbs".format(lbs)
+    else
+        "%.1f kg".format(lbs * 0.453592)
+
+fun formatWeightInput(lbs: Double, unitSystem: UnitSystem): String =
+    if (unitSystem == UnitSystem.IMPERIAL)
+        "%.1f".format(lbs)
+    else
+        "%.1f".format(lbs * 0.453592)
+
+fun parseWeightInput(input: String, unitSystem: UnitSystem): Double {
+    val raw = input.toDoubleOrNull() ?: return 0.0
+    return if (unitSystem == UnitSystem.IMPERIAL) raw else raw / 0.453592
+}
+
 fun formatPaceStatus(status: PaceStatus): String = when (status) {
     PaceStatus.ON_PACE  -> "On Pace"
     PaceStatus.TOO_FAST -> "Too Fast"

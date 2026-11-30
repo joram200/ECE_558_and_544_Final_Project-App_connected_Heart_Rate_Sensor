@@ -73,15 +73,16 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
 
             when (uiState.screen) {
                 AppScreen.SETUP   -> SetupScreen(
-                    state                = setupState,
-                    onTrainingTypeChange = viewModel::onTrainingTypeChanged,
-                    onLissTypeChange     = viewModel::onLissTypeChanged,
-                    onHiiTypeChange      = viewModel::onHiiTypeChanged,
-                    onDurationChange     = viewModel::onDurationChanged,
-                    onPaceMinChange      = viewModel::onPaceMinChanged,
-                    onPaceMaxChange      = viewModel::onPaceMaxChanged,
-                    onUnitSystemChange   = viewModel::onUnitSystemChanged,
-                    onStart              = viewModel::onStartSession
+                    state                 = setupState,
+                    onTrainingTypeChange  = viewModel::onTrainingTypeChanged,
+                    onLissTypeChange      = viewModel::onLissTypeChanged,
+                    onHiiTypeChange       = viewModel::onHiiTypeChanged,
+                    onDurationChange      = viewModel::onDurationChanged,
+                    onPaceMinChange       = viewModel::onPaceMinChanged,
+                    onPaceMaxChange       = viewModel::onPaceMaxChanged,
+                    onUnitSystemChange    = viewModel::onUnitSystemChanged,
+                    onRackingWeightChange = viewModel::onRackingWeightChanged,
+                    onStart               = viewModel::onStartSession
                 )
                 AppScreen.ACTIVE  -> ActiveScreen(
                     state  = uiState,
@@ -120,6 +121,7 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
                 onMonitorEnabledChanged = settingsViewModel::onMonitorEnabledChanged,
                 onBrokerHostChanged     = settingsViewModel::onBrokerHostChanged,
                 onBrokerPortChanged     = settingsViewModel::onBrokerPortChanged,
+                onDateOfBirthChanged    = settingsViewModel::onDateOfBirthChanged,
                 onBack                  = { navController.popBackStack() }
             )
         }

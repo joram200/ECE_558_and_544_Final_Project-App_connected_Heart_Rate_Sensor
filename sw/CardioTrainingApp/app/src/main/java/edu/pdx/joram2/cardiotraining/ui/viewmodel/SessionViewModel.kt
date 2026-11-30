@@ -35,14 +35,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.Period
 
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val ctx = application.applicationContext
-    private val repository = (application as CardioTrainingApp).repository
+    private val ctx                = application.applicationContext
+    private val repository         = (application as CardioTrainingApp).repository
+    private val settingsRepository = (application as CardioTrainingApp).settingsRepository
+
+    // ── Max heart rate (220 − age), derived from persisted date of birth ─────
+
+    private val maxHr: StateFlow<Int> = settingsRepository.dateOfBirth
+        .map { dob -> computeMaxHr(dob) }
+        .stateIn(
+            scope        = viewModelScope,
+            started      = SharingStarted.Eagerly,
+            initialValue = 190           // fallback: age ~30
+        )
 
     // ── Public state ─────────────────────────────────────────────────────────
 
@@ -60,7 +74,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val _archiveFilter = MutableStateFlow<TrainingType?>(null)
     val archiveFilter: StateFlow<TrainingType?> = _archiveFilter.asStateFlow()
 
-    val filteredSessions: StateFlow<List<edu.pdx.joram2.cardiotraining.data.db.SessionEntity>> =
+    val filteredSessions: StateFlow<List<SessionEntity>> =
         combine(repository.getAllSessions(), _archiveFilter) { sessions, filter ->
             if (filter == null) sessions
             else sessions.filter { it.trainingType == filter.name }
@@ -116,6 +130,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _setupState.update { it.copy(paceMaxMph = mph) }
     }
 
+    fun onRackingWeightChanged(lbs: Double) {
+        _setupState.update { it.copy(rackingWeightLbs = lbs) }
+    }
+
     fun onArchiveFilterChanged(type: TrainingType?) {
         _archiveFilter.value = type
     }
@@ -129,19 +147,31 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun onStartSession() {
         val setup = _setupState.value
+        val mhr   = maxHr.value
         val perIntervalMs = setup.durationMinutes * 60_000L
 
         // For HII, durationSet = total session time = perInterval × numIntervals × 2 (work + rest)
         // For LISS, durationSet = the duration the user typed directly
         activeSession = when {
             setup.trainingType == TrainingType.LISS && setup.lissType == LissType.RACKING ->
-                Racking(perIntervalMs, setup.paceMinMph, setup.paceMaxMph)
+                Racking(
+                    durationSet = perIntervalMs,
+                    maxHr       = mhr,
+                    paceMin     = setup.paceMinMph,
+                    paceMax     = setup.paceMaxMph,
+                    weightLbs   = setup.rackingWeightLbs
+                )
             setup.trainingType == TrainingType.LISS ->
-                Running(perIntervalMs, setup.paceMinMph, setup.paceMaxMph)
+                Running(
+                    durationSet = perIntervalMs,
+                    maxHr       = mhr,
+                    paceMin     = setup.paceMinMph,
+                    paceMax     = setup.paceMaxMph
+                )
             setup.hiiType == HiiType.VO2MAX ->
-                VO2Max(perIntervalMs * 4 * 2)   // 4 work + 4 rest phases
+                VO2Max(durationSet = perIntervalMs * 4 * 2, maxHr = mhr)   // 4 work + 4 rest
             else ->
-                Anaerobic(perIntervalMs * 6 * 2) // 6 work + 6 rest phases
+                Anaerobic(durationSet = perIntervalMs * 6 * 2, maxHr = mhr) // 6 work + 6 rest
         }
 
         val durationMs = activeSession!!.durationSet
@@ -167,12 +197,13 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     is Anaerobic -> s.numIntervals
                     else         -> 0
                 },
-                isSessionActive = true,
-                elapsedTimeMs   = 0L,
-                distanceMiles   = 0.0,
-                timeOnPaceMs    = 0L,
-                timeTooFastMs   = 0L,
-                timeTooSlowMs   = 0L
+                isSessionActive   = true,
+                elapsedTimeMs     = 0L,
+                distanceMiles     = 0.0,
+                timeOnPaceMs      = 0L,
+                timeTooFastMs     = 0L,
+                timeTooSlowMs     = 0L,
+                rackingWeightLbs  = if (setup.lissType == LissType.RACKING) setup.rackingWeightLbs else 0.0
             )
         }
 
@@ -186,21 +217,22 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         val entity = if (session != null) {
             val ui = _uiState.value
             SessionEntity(
-                trainingType      = ui.trainingType.name,
-                subType           = session::class.simpleName ?: "Unknown",
-                durationSetMs     = session.durationSet,
+                trainingType       = ui.trainingType.name,
+                subType            = session::class.simpleName ?: "Unknown",
+                durationSetMs      = session.durationSet,
                 durationMeasuredMs = session.durationMeasured,
-                distanceMiles     = if (session is LowIntensitySteadyState) session.distanceMeasured else 0.0,
-                paceMinMph        = ui.paceMinMph,
-                paceMaxMph        = ui.paceMaxMph,
-                timeOnPaceMs      = session.timeOnPace,
-                timeTooFastMs     = session.timeTooFast,
-                timeTooSlowMs     = session.timeTooSlow,
-                numIntervals      = when (session) {
+                distanceMiles      = if (session is LowIntensitySteadyState) session.distanceMeasured else 0.0,
+                paceMinMph         = ui.paceMinMph,
+                paceMaxMph         = ui.paceMaxMph,
+                timeOnPaceMs       = session.timeOnPace,
+                timeTooFastMs      = session.timeTooFast,
+                timeTooSlowMs      = session.timeTooSlow,
+                numIntervals       = when (session) {
                     is VO2Max    -> session.numIntervals
                     is Anaerobic -> session.numIntervals
                     else         -> 0
-                }
+                },
+                rackingWeightLbs   = if (session is Racking) session.weightLbs else 0.0
             )
         } else null
 
@@ -278,7 +310,6 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 else -> 0f
             }
 
-
             if (session is LowIntensitySteadyState) {
                 // Always update speed for display
                 session.speed = speedMph.toDouble()
@@ -290,8 +321,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                         session.distanceMeasured += deltaMiles
                     }
 
-                    // Pace status + alerts — only while moving
-                    session.updatePaceStatus()
+                    // GPS-based pace status + alerts — only while moving.
+                    // When the monitor is connected this will be replaced by the
+                    // HR-based overload in Milestone 6.
+                    session.updatePaceStatus(speedMph.toDouble())
                     val newStatus = session.paceStatus
                     if (newStatus != prevPaceStatus) {
                         prevPaceStatus = newStatus
@@ -312,7 +345,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 // Below 0.5 mph: speed display updates but paceStatus and
                 // prevPaceStatus are frozen — no alert, no time accumulation
             } else {
-                // HII: accumulate active time on every tick regardless of speed
+                // HII: accumulate active time on every tick regardless of speed.
+                // HR-based paceStatus will be driven by the monitor in Milestone 6.
                 session.timeOnPace += 500L
             }
 
@@ -334,14 +368,13 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
             _uiState.update { state ->
                 state.copy(
-                    currentSpeedMph  = speedMph.toDouble(),
-                    paceStatus       = if (session is LowIntensitySteadyState) session.paceStatus
-                                       else PaceStatus.ON_PACE,
-                    distanceMiles    = if (session is LowIntensitySteadyState) session.distanceMeasured
-                                       else 0.0,
-                    timeOnPaceMs     = session.timeOnPace,
-                    timeTooFastMs    = session.timeTooFast,
-                    timeTooSlowMs    = session.timeTooSlow
+                    currentSpeedMph = speedMph.toDouble(),
+                    paceStatus      = session.paceStatus,
+                    distanceMiles   = if (session is LowIntensitySteadyState) session.distanceMeasured
+                                      else 0.0,
+                    timeOnPaceMs    = session.timeOnPace,
+                    timeTooFastMs   = session.timeTooFast,
+                    timeTooSlowMs   = session.timeTooSlow
                 )
             }
         }
@@ -365,6 +398,17 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         ctx.startService(
             Intent(ctx, TrackingService::class.java).apply { action = TrackingService.ACTION_STOP }
         )
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    // Computes max heart rate using the formula: maxHR = 220 − age.
+    // Falls back to 190 (≈ age 30) if the DOB string cannot be parsed.
+    private fun computeMaxHr(dob: String): Int = try {
+        val age = Period.between(LocalDate.parse(dob), LocalDate.now()).years
+        (220 - age).coerceIn(100, 220)
+    } catch (_: Exception) {
+        190
     }
 
     // ── Factory ───────────────────────────────────────────────────────────────
