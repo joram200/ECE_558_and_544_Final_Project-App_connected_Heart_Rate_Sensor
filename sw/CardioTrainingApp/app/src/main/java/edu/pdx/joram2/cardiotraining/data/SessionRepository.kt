@@ -11,5 +11,6 @@ class SessionRepository(private val dao: SessionDao) {
     fun getSessionsByType(type: String): Flow<List<SessionEntity>> =
         dao.getSessionsByType(type)
 
-    suspend fun insertSession(entity: SessionEntity) = dao.insert(entity)
+    /** Inserts a session and returns the auto-generated row ID. */
+    suspend fun insertSession(entity: SessionEntity): Long = dao.insert(entity)
 }

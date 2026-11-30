@@ -237,3 +237,84 @@ Concrete classes (all receive maxHr at construction):
   ranges derived from the user's physiological maximum heart rate.
 - Decision #2 (Settings): DOB field added to the existing Settings screen;
   no additional screen needed.
+
+---
+
+## Milestone 4 — HR Sample Database Schema
+
+**Date:** 2026-11-29
+
+### Overview
+
+Extended the Room database to store time-series heart rate samples linked to
+sessions. The `hr_samples` table provides the persistence layer needed in
+Milestone 5/6 when live BPM readings arrive over MQTT. The `SessionDao.insert`
+return type was updated to `Long` so the auto-generated session ID can be
+captured and used as a foreign key when writing HR samples.
+
+### Schema
+
+```
+sessions (existing)
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  ...
+
+hr_samples (new, v4)
+  id        INTEGER PRIMARY KEY AUTOINCREMENT
+  sessionId INTEGER NOT NULL  →  sessions.id  (CASCADE DELETE)
+  offsetMs  INTEGER NOT NULL  — ms since session start
+  bpm       INTEGER NOT NULL
+  INDEX: sessionId
+```
+
+Linking samples to sessions by `offsetMs` (relative offset) rather than
+absolute epoch keeps the data self-consistent if the device clock is adjusted,
+and allows straightforward chart rendering against elapsed session time.
+
+### Architecture
+
+```
+AppDatabase (v4)
+  ├── SessionEntity   (unchanged)
+  ├── HrSampleEntity  (new)
+  ├── sessionDao()    (unchanged)
+  └── hrSampleDao()   (new)
+
+HrSampleRepository
+  ├── insertSample(HrSampleEntity)
+  └── getSamplesForSession(sessionId): Flow<List<HrSampleEntity>>
+
+CardioTrainingApp
+  └── hrSampleRepository (new lazy property)
+
+SessionViewModel
+  ├── hrSampleRepository (injected from app)
+  └── lastSessionId: Int  — set after session insert; used in M5/6
+```
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/db/HrSampleEntity.kt` | **New** — `hr_samples` entity with FK to `sessions` |
+| `data/db/HrSampleDao.kt` | **New** — insert + query by session |
+| `data/HrSampleRepository.kt` | **New** — thin repository wrapper |
+| `data/db/AppDatabase.kt` | Added `HrSampleEntity`, bumped to v4, `MIGRATION_3_4`, `hrSampleDao()` |
+| `data/db/SessionDao.kt` | `insert()` now returns `Long` (auto-generated row ID) |
+| `data/SessionRepository.kt` | `insertSession()` now returns `Long` |
+| `CardioTrainingApp.kt` | Added `hrSampleRepository` lazy property |
+| `ui/viewmodel/SessionViewModel.kt` | Injected `hrSampleRepository`; added `lastSessionId`; captures returned row ID on stop |
+
+### Design Decisions Applied
+
+- Decision #4 (biometric data storage): HR samples are stored per-session with
+  a foreign key so they are automatically deleted if a session is removed.
+  `CASCADE DELETE` keeps the database self-consistent.
+- Separating `HrSampleRepository` from `SessionRepository` follows the
+  single-responsibility principle and keeps the MQTT milestone isolated.
+
+### No Changes Required
+
+- UI screens: no visible changes — HR data display is deferred to Milestone 7.
+- `TrackingService`, `TrackingRepository`: unchanged; HR ingestion path will be
+  added in Milestone 5 (MQTT infrastructure).

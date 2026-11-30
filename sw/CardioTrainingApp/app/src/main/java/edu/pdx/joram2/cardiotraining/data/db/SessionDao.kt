@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SessionDao {
     @Insert
-    suspend fun insert(session: SessionEntity)
+    suspend fun insert(session: SessionEntity): Long
 
     @Query("SELECT * FROM sessions ORDER BY timestamp DESC")
     fun getAllSessions(): Flow<List<SessionEntity>>

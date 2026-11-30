@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import edu.pdx.joram2.cardiotraining.CardioTrainingApp
 import edu.pdx.joram2.cardiotraining.data.AlertEvent
 import edu.pdx.joram2.cardiotraining.data.AppScreen
+import edu.pdx.joram2.cardiotraining.data.HrSampleRepository
 import edu.pdx.joram2.cardiotraining.data.HiiType
 import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
@@ -46,7 +47,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     private val ctx                = application.applicationContext
     private val repository         = (application as CardioTrainingApp).repository
+    private val hrSampleRepository = (application as CardioTrainingApp).hrSampleRepository
     private val settingsRepository = (application as CardioTrainingApp).settingsRepository
+
+    // Session ID returned by Room after insert; used in M5/6 to associate HR samples.
+    private var lastSessionId: Int = 0
 
     // ── Max heart rate (220 − age), derived from persisted date of birth ─────
 
@@ -239,7 +244,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(screen = AppScreen.SUMMARY, isSessionActive = false) }
 
         if (entity != null) {
-            viewModelScope.launch { repository.insertSession(entity) }
+            viewModelScope.launch {
+                lastSessionId = repository.insertSession(entity).toInt()
+            }
         }
 
         activeSession = null
