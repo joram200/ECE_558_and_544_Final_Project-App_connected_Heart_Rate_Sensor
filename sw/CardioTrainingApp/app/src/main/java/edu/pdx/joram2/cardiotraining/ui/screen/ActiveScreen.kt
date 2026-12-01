@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -33,78 +35,121 @@ fun ActiveScreen(
     onStop : () -> Unit
 ) {
     Column(
-        modifier            = Modifier
+        modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // ── Session header ────────────────────────────────────
-        Text(
-            text  = buildSessionTitleFromState(state),
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text(
-            text  = buildSessionSubtitleFromState(state),
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        HorizontalDivider()
-
-        // ── Large elapsed clock ───────────────────────────────
-        Text(
-            text  = formatElapsed(state.elapsedTimeMs),
-            style = MaterialTheme.typography.displayMedium
-        )
-        Text("Set — ${formatElapsed(state.durationSetMs)}")
-
-        HorizontalDivider()
-
-        // ── LISS live metrics ─────────────────────────────────
-        if (state.trainingType == TrainingType.LISS) {
-            Text("Pace — ${formatSpeed(state.currentSpeedMph, state.unitSystem)}")
+        Column(
+            modifier            = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // ── Session header ────────────────────────────────────
             Text(
-                text  = formatPaceStatus(state.paceStatus),
-                color = paceStatusColor(state.paceStatus),
-                style = MaterialTheme.typography.bodyLarge
+                text  = buildSessionTitleFromState(state),
+                style = MaterialTheme.typography.headlineMedium
             )
-            Text("Distance ${formatDistance(state.distanceMiles, state.unitSystem)}")
-            if (state.lissType == LissType.RACKING) {
-                Text("Weight — ${formatWeight(state.rackingWeightLbs, state.unitSystem)}")
-            }
-        }
-
-        // ── HII live metrics ──────────────────────────────────
-        if (state.trainingType == TrainingType.HII) {
-            val phaseColor = if (state.isResting) Color(0xFF1565C0) else Color(0xFF2E7D32)
             Text(
-                text  = if (state.isResting) "Rest" else "Work — Interval ${state.currentInterval} / ${state.totalIntervals}",
-                color = phaseColor,
-                style = MaterialTheme.typography.titleLarge
+                text  = buildSessionSubtitleFromState(state),
+                style = MaterialTheme.typography.titleMedium
             )
-            if (state.totalIntervals > 0 && state.durationSetMs > 0L) {
-                val phaseDurationMs  = state.durationSetMs / (state.totalIntervals * 2)
-                val phaseRemainingMs = phaseDurationMs - (state.elapsedTimeMs % phaseDurationMs)
-                val nextLabel = if (state.isResting) "Next interval" else "Rest"
-                Text("$nextLabel in ${formatElapsed(phaseRemainingMs)}")
-            }
-        }
 
-        // ── Heart rate monitor ────────────────────────────────
-        if (state.isMonitorConnected) {
             HorizontalDivider()
+
+            // ── Large elapsed clock ───────────────────────────────
             Text(
-                text  = if (state.currentBpm > 0) "Heart Rate — ${state.currentBpm} bpm"
-                        else "Monitor connected — awaiting data…",
-                style = MaterialTheme.typography.bodyLarge
+                text  = formatElapsed(state.elapsedTimeMs),
+                style = MaterialTheme.typography.displayMedium
             )
+            Text("Set — ${formatElapsed(state.durationSetMs)}")
+
+            HorizontalDivider()
+
+            // ── LISS live metrics ─────────────────────────────────
+            if (state.trainingType == TrainingType.LISS) {
+                Text("Pace — ${formatSpeed(state.currentSpeedMph, state.unitSystem)}")
+                Text(
+                    text  = formatPaceStatus(state.paceStatus),
+                    color = paceStatusColor(state.paceStatus),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text("Distance ${formatDistance(state.distanceMiles, state.unitSystem)}")
+                if (state.lissType == LissType.RACKING) {
+                    Text("Weight — ${formatWeight(state.rackingWeightLbs, state.unitSystem)}")
+                }
+
+                // ── Elevation (barometer) ─────────────────────────
+                if (state.isBarometerActive) {
+                    HorizontalDivider()
+                    Text(
+                        text  = "Elevation",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("↑ ${"%.1f".format(state.elevationGainM)} m gained")
+                    Text("↓ ${"%.1f".format(state.elevationLossM)} m lost")
+                }
+            }
+
+            // ── HII live metrics ──────────────────────────────────
+            if (state.trainingType == TrainingType.HII) {
+                val phaseColor = if (state.isResting) Color(0xFF1565C0) else Color(0xFF2E7D32)
+                Text(
+                    text  = if (state.isResting) "Rest" else "Work — Interval ${state.currentInterval} / ${state.totalIntervals}",
+                    color = phaseColor,
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (state.totalIntervals > 0 && state.durationSetMs > 0L) {
+                    val phaseDurationMs  = state.durationSetMs / (state.totalIntervals * 2)
+                    val phaseRemainingMs = phaseDurationMs - (state.elapsedTimeMs % phaseDurationMs)
+                    val nextLabel = if (state.isResting) "Next interval" else "Rest"
+                    Text("$nextLabel in ${formatElapsed(phaseRemainingMs)}")
+                }
+            }
+
+            // ── Heart rate monitor ────────────────────────────────
+            if (state.isMonitorConnected) {
+                HorizontalDivider()
+                Text(
+                    text  = "Heart Rate",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.currentBpm > 0) {
+                    val bpmColor = when {
+                        state.hrTargetMin > 0 && state.currentBpm < state.hrTargetMin -> Color(0xFF1565C0) // too slow — blue
+                        state.hrTargetMax > 0 && state.currentBpm > state.hrTargetMax -> Color(0xFFC62828) // too fast — red
+                        else -> Color(0xFF2E7D32)                                                           // on target — green
+                    }
+                    Text(
+                        text  = "${state.currentBpm} bpm",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = bpmColor
+                    )
+                    if (state.hrTargetMin > 0 && state.hrTargetMax > 0) {
+                        Text(
+                            text  = "Target: ${state.hrTargetMin}–${state.hrTargetMax} bpm",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Text(
+                        text  = "Monitor connected — awaiting data…",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.weight(1f))
-
-        // ── Stop button ───────────────────────────────────────
+        // ── Stop button (pinned at bottom) ────────────────────
         Button(
             onClick  = onStop,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
             colors   = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error
             )

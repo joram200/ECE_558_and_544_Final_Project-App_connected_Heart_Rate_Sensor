@@ -46,5 +46,12 @@ data class SessionUiState(
 
     // Biometric monitor (MQTT)
     val isMonitorConnected: Boolean = false,
-    val currentBpm: Int             = 0
+    val currentBpm: Int             = 0,
+    val hrTargetMin: Int            = 0,
+    val hrTargetMax: Int            = 0,
+
+    // Barometer — elevation tracking (LISS only)
+    val isBarometerActive: Boolean  = false,
+    val elevationGainM: Double      = 0.0,
+    val elevationLossM: Double      = 0.0
 )

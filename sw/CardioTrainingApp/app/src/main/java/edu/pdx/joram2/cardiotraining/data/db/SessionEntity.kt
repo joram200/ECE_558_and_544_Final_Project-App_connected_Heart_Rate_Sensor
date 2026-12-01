@@ -19,5 +19,8 @@ data class SessionEntity(
     val numIntervals: Int = 0,
     // Racking-only: carried load in lbs; 0.0 for all other session types
     val rackingWeightLbs: Double = 0.0,
+    // Barometer-derived elevation totals (metres); 0.0 when no barometer or non-LISS session
+    val elevationGainM: Double = 0.0,
+    val elevationLossM: Double = 0.0,
     val timestamp: Long = System.currentTimeMillis()
 )

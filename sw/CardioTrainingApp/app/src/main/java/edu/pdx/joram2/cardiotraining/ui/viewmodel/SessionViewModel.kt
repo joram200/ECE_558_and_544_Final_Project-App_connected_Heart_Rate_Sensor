@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import edu.pdx.joram2.cardiotraining.CardioTrainingApp
+import edu.pdx.joram2.cardiotraining.data.BarometerRepository
 import edu.pdx.joram2.cardiotraining.data.AlertEvent
 import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.data.HrSampleRepository
@@ -47,11 +48,12 @@ import org.json.JSONObject
 
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val ctx                = application.applicationContext
-    private val repository         = (application as CardioTrainingApp).repository
-    private val hrSampleRepository = (application as CardioTrainingApp).hrSampleRepository
-    private val settingsRepository = (application as CardioTrainingApp).settingsRepository
-    private val mqttRepository     = (application as CardioTrainingApp).mqttRepository
+    private val ctx                 = application.applicationContext
+    private val repository          = (application as CardioTrainingApp).repository
+    private val hrSampleRepository  = (application as CardioTrainingApp).hrSampleRepository
+    private val settingsRepository  = (application as CardioTrainingApp).settingsRepository
+    private val mqttRepository      = (application as CardioTrainingApp).mqttRepository
+    private val barometerRepository = (application as CardioTrainingApp).barometerRepository
 
     // Session ID returned by Room after insert — used to key HR sample rows.
     private var lastSessionId: Int = 0
@@ -104,6 +106,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var durationAlertFired = false
     private var autoStopCounter = 0
     private var prevPhaseIndex = -1
+
+    // Barometer state — reset on each session start
+    private var basePressureHpa: Float = 0f
+    private var lastAltitudeM: Double  = 0.0
 
     // ── Init ─────────────────────────────────────────────────────────────────
 
@@ -194,6 +200,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         autoStopCounter = 0
         prevPhaseIndex = -1
         pendingHrSamples.clear()
+        basePressureHpa = 0f
+        lastAltitudeM   = 0.0
 
         _uiState.update {
             it.copy(
@@ -216,17 +224,25 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 timeOnPaceMs      = 0L,
                 timeTooFastMs     = 0L,
                 timeTooSlowMs     = 0L,
-                rackingWeightLbs  = if (setup.lissType == LissType.RACKING) setup.rackingWeightLbs else 0.0
+                rackingWeightLbs  = if (setup.lissType == LissType.RACKING) setup.rackingWeightLbs else 0.0,
+                hrTargetMin       = activeSession!!.hrTargetMin,
+                hrTargetMax       = activeSession!!.hrTargetMax,
+                isBarometerActive = false,   // set to true once first pressure reading arrives
+                elevationGainM    = 0.0,
+                elevationLossM    = 0.0
             )
         }
 
         startTrackingService()
+        // Only start barometer for LISS; HII is stationary intervals
+        if (setup.trainingType == TrainingType.LISS) barometerRepository.start()
         mqttRepository.connectIfEnabled(buildSessionConfigJson(activeSession!!, setup))
     }
 
     fun onStopSession() {
         stopTrackingService()
         mqttRepository.disconnect()
+        barometerRepository.stop()
 
         val session = activeSession
         val entity = if (session != null) {
@@ -247,14 +263,23 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     is Anaerobic -> session.numIntervals
                     else         -> 0
                 },
-                rackingWeightLbs   = if (session is Racking) session.weightLbs else 0.0
+                rackingWeightLbs   = if (session is Racking) session.weightLbs else 0.0,
+                elevationGainM     = _uiState.value.elevationGainM,
+                elevationLossM     = _uiState.value.elevationLossM
             )
         } else null
 
         _uiState.update {
-            it.copy(screen = AppScreen.SUMMARY, isSessionActive = false,
-                    isMonitorConnected = false, currentBpm = 0)
+            it.copy(
+                screen            = AppScreen.SUMMARY,
+                isSessionActive   = false,
+                isMonitorConnected = false,
+                currentBpm        = 0,
+                isBarometerActive = false
+            )
         }
+        basePressureHpa = 0f
+        lastAltitudeM   = 0.0
 
         if (entity != null) {
             val samples = pendingHrSamples.toList()
@@ -346,6 +371,35 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
                 // Buffer sample — batch-inserted into hr_samples on session stop
                 pendingHrSamples.add(Pair(TrackingRepository.elapsedMs.value, bpm))
+            }
+        }
+
+        // Barometer coroutine — LISS sessions only; tracks elevation gain and loss
+        viewModelScope.launch {
+            barometerRepository.livePressureHpa.collect { pressureHpa ->
+                if (pressureHpa <= 0f) return@collect
+                val session = activeSession ?: return@collect
+                if (session !is LowIntensitySteadyState) return@collect
+
+                // Capture baseline on first valid reading
+                if (basePressureHpa == 0f) {
+                    basePressureHpa = pressureHpa
+                    lastAltitudeM   = 0.0
+                    _uiState.update { it.copy(isBarometerActive = true) }
+                    return@collect
+                }
+
+                val currentAltM = BarometerRepository.altitudeDeltaM(basePressureHpa, pressureHpa)
+                val delta = currentAltM - lastAltitudeM
+
+                // 0.5 m threshold filters sensor noise between readings
+                if (delta >= 0.5) {
+                    _uiState.update { it.copy(elevationGainM = it.elevationGainM + delta) }
+                    lastAltitudeM = currentAltM
+                } else if (delta <= -0.5) {
+                    _uiState.update { it.copy(elevationLossM = it.elevationLossM + (-delta)) }
+                    lastAltitudeM = currentAltM
+                }
             }
         }
 

@@ -571,3 +571,107 @@ Build, install (wireless ADB), and launch on SM-A135U — no crashes or
 | `data/MqttRepository.kt` | `connectIfEnabled()` accepts optional session config payload; `connect()` publishes it on handshake |
 | `ui/viewmodel/SessionViewModel.kt` | Added MQTT coroutines; HR sample buffer; `buildSessionConfigJson()`; GPS pace-status gate; HR-aware HII time buckets; batch HR insert on stop |
 | `ui/screen/ActiveScreen.kt` | Shows live BPM line when `isMonitorConnected` |
+
+---
+
+## Milestone 7 — Barometer Elevation Tracking + Active/Summary Screen Updates
+
+**Date:** 2026-11-30
+
+### Overview
+
+Implemented Android platform barometric pressure sensor tracking for LISS sessions
+(elevation gain/loss), improved the heart rate display on the Active screen, and
+added a rule-based training suggestion engine on the Summary screen.
+
+### Design Decisions
+
+#### Android SensorManager Barometer (not MQTT)
+
+Elevation is derived from the device's built-in barometric pressure sensor
+(`Sensor.TYPE_PRESSURE`) via `SensorManager`, **not** from the MQTT stream.
+The Android platform reports pressure in hPa. A new `BarometerRepository` singleton
+wraps the listener and exposes `livePressureHpa: MutableStateFlow<Float>`.
+
+The hypsometric formula `h ≈ 8434 × ln(P₀/P)` converts a pair of pressure readings
+to an altitude delta in metres. `P₀` is the baseline pressure captured on the first
+valid reading after session start; subsequent readings compute the absolute altitude
+offset from that baseline, then compare to the previous reading to determine gain or
+loss. A 0.5 m threshold per reading filters sensor noise.
+
+Barometer tracking is LISS-only — HII sessions are predominantly stationary and
+elevation tracking is not meaningful.
+
+#### `BarometerRepository` lifecycle
+
+```
+onStartSession() (LISS only) → barometerRepository.start()
+onStopSession()              → barometerRepository.stop()
+```
+
+`start()` registers the `SensorEventListener`; on devices without a pressure sensor
+it is a no-op and `isActive` stays `false`. `stop()` unregisters and resets
+`livePressureHpa` to 0.
+
+#### Elevation in `SessionEntity` (DB schema v4 → v5)
+
+Two new `REAL` columns added to the `sessions` table:
+- `elevationGainM` — total metres climbed
+- `elevationLossM` — total metres descended (stored as a positive value)
+
+`MIGRATION_4_5` runs two `ALTER TABLE` statements. No data loss for existing rows
+(columns default to `0.0`).
+
+#### Removed `livePressurePa` from `MqttRepository`
+
+An uncommitted field added in a previous session (`livePressurePa`) was removed.
+Barometric pressure comes from the Android sensor platform, not MQTT.
+
+#### Active Screen improvements
+
+- Content is now wrapped in `verticalScroll` with the Stop button pinned below —
+  prevents long sessions from clipping content on small screens.
+- When barometer is active (LISS), an Elevation section shows real-time gain/loss
+  in metres.
+- Heart rate section redesigned: BPM displayed at `displaySmall` size in a
+  zone-based colour (green = on target, blue = too slow, red = too fast) with the
+  target range displayed below.
+
+#### Summary Screen improvements
+
+- Content is scrollable; New Session button is pinned.
+- New Elevation section for LISS sessions that recorded barometer data.
+- `buildSuggestions()` private function returns rule-based advice based on:
+  - Training type (LISS / HII)
+  - LISS sub-type (Running / Racking)
+  - Dominant pace bucket (too slow, too fast, on pace)
+  - Elevation profile (level, more uphill, more downhill)
+  
+  Example rules:
+  - Too slow + Racking + level/downhill → suggest increasing load or uphill routes
+  - Too slow + Running + uphill → note actual effort was higher than speed shows
+  - Too fast → suggest reducing load or pace range
+  - ≥ 70% on pace → positive reinforcement
+  - HII: check whether all intervals were completed
+
+### Debugging
+
+Build completed successfully (`BUILD SUCCESSFUL`, 23 s). On-device install
+attempted via wireless ADB (SM-A135U, 172.20.10.3). ADB reported the device as
+connected but `adb install` timed out — the phone moved off the wireless debugging
+network between build and install. No code errors were identified; the failure is
+environmental (network connectivity). Will re-test when device is reconnected.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/BarometerRepository.kt` | **New** — SensorManager TYPE_PRESSURE wrapper |
+| `data/MqttRepository.kt` | Removed premature `livePressurePa` field |
+| `data/SessionUiState.kt` | Added `isBarometerActive`, `elevationGainM`, `elevationLossM` |
+| `data/db/SessionEntity.kt` | Added `elevationGainM` and `elevationLossM` columns |
+| `data/db/AppDatabase.kt` | Version 4 → 5; added `MIGRATION_4_5` |
+| `CardioTrainingApp.kt` | Added `barometerRepository` lazy property |
+| `ui/viewmodel/SessionViewModel.kt` | Added barometer coroutine; start/stop lifecycle; elevation accumulation in state and entity |
+| `ui/screen/ActiveScreen.kt` | Scrollable layout; HR zone colour; elevation row for LISS |
+| `ui/screen/SummaryScreen.kt` | Scrollable layout; elevation section; rule-based suggestions |
