@@ -491,3 +491,83 @@ changes between sessions.
 - UI screens: BPM display and monitor connection indicator deferred to Milestone 7.
 - `SessionUiState`: `currentBpm` and `isMonitorConnected` fields deferred to M6/M7.
 - `HrSampleRepository`: HR sample writes deferred to Milestone 6.
+
+---
+
+## Milestone 6 — Session Config Publish & Biometrics Integration
+
+**Date:** 2026-11-30
+
+### Overview
+
+Wired the MQTT layer into the session data flow. When a session starts, a JSON
+config is published to the FPGA. Live BPM readings from the monitor replace
+GPS-based pace status while the monitor is connected, and each reading is
+buffered in memory for batch-insert into `hr_samples` when the session ends.
+
+### Session Config JSON
+
+Published to `cardio/session` immediately after the MQTT connection handshake
+completes:
+
+```json
+{
+  "type":        "LISS",
+  "subType":     "Racking",
+  "durationMs":  1800000,
+  "hrTargetMin": 133,
+  "hrTargetMax": 152,
+  "numIntervals": 4      // HII only
+}
+```
+
+The publish is deferred inside the `whenComplete` callback in
+`MqttRepository.connect()` so it fires after the handshake even though the
+connection is asynchronous.
+
+### BPM Data Flow
+
+```
+ESP32  →  MQTT broker  →  MqttRepository.liveBpm (StateFlow<Int>)
+                             │
+                             ▼
+                       SessionViewModel (MQTT BPM coroutine)
+                             ├── session.updatePaceStatus(bpm)
+                             ├── _uiState.update { currentBpm, paceStatus }
+                             ├── fire TooSlow / TooFast alerts
+                             └── pendingHrSamples.add(offsetMs, bpm)
+                                         │
+                                         ▼  (on session stop)
+                             hrSampleRepository.insertSample(...)
+                             keyed by lastSessionId (from Room auto-increment)
+```
+
+### Pace Status Source Priority
+
+| Condition | Pace status source |
+|-----------|-------------------|
+| Monitor not connected, LISS | GPS speed vs pace range |
+| Monitor connected, LISS | HR vs target range (GPS sets speed/distance only) |
+| Monitor not connected, HII | All time counted ON_PACE (no GPS pace for HII) |
+| Monitor connected, HII | HR vs target range |
+
+### HR Sample Buffering
+
+Samples are held in `pendingHrSamples: MutableList<Pair<Long, Int>>` during the
+session. On stop, the session row is inserted first (returning the auto-generated
+`sessionId`), then all buffered samples are inserted with that ID. This avoids
+the circular dependency of needing the session ID before the session ends.
+
+### Debugging
+
+Build, install (wireless ADB), and launch on SM-A135U — no crashes or
+`FATAL EXCEPTION` in logcat.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/SessionUiState.kt` | Added `isMonitorConnected: Boolean` and `currentBpm: Int` |
+| `data/MqttRepository.kt` | `connectIfEnabled()` accepts optional session config payload; `connect()` publishes it on handshake |
+| `ui/viewmodel/SessionViewModel.kt` | Added MQTT coroutines; HR sample buffer; `buildSessionConfigJson()`; GPS pace-status gate; HR-aware HII time buckets; batch HR insert on stop |
+| `ui/screen/ActiveScreen.kt` | Shows live BPM line when `isMonitorConnected` |

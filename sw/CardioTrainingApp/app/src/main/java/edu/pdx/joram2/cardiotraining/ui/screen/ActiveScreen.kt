@@ -89,6 +89,16 @@ fun ActiveScreen(
             }
         }
 
+        // ── Heart rate monitor ────────────────────────────────
+        if (state.isMonitorConnected) {
+            HorizontalDivider()
+            Text(
+                text  = if (state.currentBpm > 0) "Heart Rate — ${state.currentBpm} bpm"
+                        else "Monitor connected — awaiting data…",
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+
         Spacer(Modifier.weight(1f))
 
         // ── Stop button ───────────────────────────────────────

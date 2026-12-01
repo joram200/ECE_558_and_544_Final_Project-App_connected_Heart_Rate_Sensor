@@ -54,11 +54,18 @@ class MqttRepository(settingsRepository: SettingsRepository) {
     /**
      * Connects to the broker and subscribes to [TOPIC_BIOMETRICS].
      * No-op if [monitorEnabled] is false in Settings.
+     *
+     * @param sessionConfigJson If provided, published to [TOPIC_SESSION] immediately
+     *   after the connection handshake succeeds, ensuring the FPGA receives the
+     *   session config even though the connect is asynchronous.
      */
-    fun connectIfEnabled() {
+    fun connectIfEnabled(sessionConfigJson: String? = null) {
         if (!monitorEnabled) return
-        if (isConnected.value) return   // already connected from a previous call
-        connect(brokerHost, brokerPort)
+        if (isConnected.value) {
+            sessionConfigJson?.let { publishSessionConfig(it) }
+            return
+        }
+        connect(brokerHost, brokerPort, sessionConfigJson)
     }
 
     /** Disconnects from the broker and resets [liveBpm] and [isConnected]. */
@@ -85,7 +92,7 @@ class MqttRepository(settingsRepository: SettingsRepository) {
 
     // ── Internal ──────────────────────────────────────────────────────────────
 
-    private fun connect(host: String, port: Int) {
+    private fun connect(host: String, port: Int, sessionConfigJson: String? = null) {
         val c = MqttClient.builder()
             .useMqttVersion5()
             .serverHost(host)
@@ -100,6 +107,7 @@ class MqttRepository(settingsRepository: SettingsRepository) {
                 if (err != null) return@whenComplete   // connection failed; will retry on next session
                 isConnected.value = true
                 subscribeToTopics(c)
+                sessionConfigJson?.let { publishSessionConfig(it) }
             }
     }
 

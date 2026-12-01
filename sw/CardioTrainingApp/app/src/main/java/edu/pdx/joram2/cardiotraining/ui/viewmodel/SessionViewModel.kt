@@ -11,6 +11,7 @@ import edu.pdx.joram2.cardiotraining.data.AlertEvent
 import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.data.HrSampleRepository
 import edu.pdx.joram2.cardiotraining.data.HiiType
+import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
 import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.SetupUiState
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Period
+import org.json.JSONObject
 
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -51,8 +53,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val settingsRepository = (application as CardioTrainingApp).settingsRepository
     private val mqttRepository     = (application as CardioTrainingApp).mqttRepository
 
-    // Session ID returned by Room after insert; used in M5/6 to associate HR samples.
+    // Session ID returned by Room after insert — used to key HR sample rows.
     private var lastSessionId: Int = 0
+
+    // HR samples buffered in memory during a session; batch-inserted after the
+    // session row is committed so we have the correct sessionId foreign key.
+    private val pendingHrSamples = mutableListOf<Pair<Long, Int>>()  // (offsetMs, bpm)
 
     // ── Max heart rate (220 − age), derived from persisted date of birth ─────
 
@@ -187,6 +193,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         durationAlertFired = false
         autoStopCounter = 0
         prevPhaseIndex = -1
+        pendingHrSamples.clear()
 
         _uiState.update {
             it.copy(
@@ -214,7 +221,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
 
         startTrackingService()
-        mqttRepository.connectIfEnabled()
+        mqttRepository.connectIfEnabled(buildSessionConfigJson(activeSession!!, setup))
     }
 
     fun onStopSession() {
@@ -244,11 +251,21 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             )
         } else null
 
-        _uiState.update { it.copy(screen = AppScreen.SUMMARY, isSessionActive = false) }
+        _uiState.update {
+            it.copy(screen = AppScreen.SUMMARY, isSessionActive = false,
+                    isMonitorConnected = false, currentBpm = 0)
+        }
 
         if (entity != null) {
+            val samples = pendingHrSamples.toList()
+            pendingHrSamples.clear()
             viewModelScope.launch {
                 lastSessionId = repository.insertSession(entity).toInt()
+                samples.forEach { (offsetMs, bpm) ->
+                    hrSampleRepository.insertSample(
+                        HrSampleEntity(sessionId = lastSessionId, offsetMs = offsetMs, bpm = bpm)
+                    )
+                }
             }
         }
 
@@ -300,6 +317,38 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        // MQTT connection-state coroutine — keeps isMonitorConnected in sync
+        viewModelScope.launch {
+            mqttRepository.isConnected.collect { connected ->
+                _uiState.update { it.copy(isMonitorConnected = connected) }
+                if (!connected) _uiState.update { it.copy(currentBpm = 0) }
+            }
+        }
+
+        // MQTT BPM coroutine — HR-based pace status, alerts, and sample buffering
+        viewModelScope.launch {
+            mqttRepository.liveBpm.collect { bpm ->
+                if (!mqttRepository.isConnected.value || bpm <= 0) return@collect
+                val session = activeSession ?: return@collect
+
+                session.updatePaceStatus(bpm)
+                val newStatus = session.paceStatus
+                if (newStatus != prevPaceStatus) {
+                    prevPaceStatus = newStatus
+                    when (newStatus) {
+                        PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
+                        PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
+                        PaceStatus.ON_PACE  -> { }
+                    }
+                }
+
+                _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
+
+                // Buffer sample — batch-inserted into hr_samples on session stop
+                pendingHrSamples.add(Pair(TrackingRepository.elapsedMs.value, bpm))
+            }
+        }
+
         // Location coroutine
         TrackingRepository.liveLocation.collect { location ->
             location ?: return@collect
@@ -331,21 +380,23 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                         session.distanceMeasured += deltaMiles
                     }
 
-                    // GPS-based pace status + alerts — only while moving.
-                    // When the monitor is connected this will be replaced by the
-                    // HR-based overload in Milestone 6.
-                    session.updatePaceStatus(speedMph.toDouble())
-                    val newStatus = session.paceStatus
-                    if (newStatus != prevPaceStatus) {
-                        prevPaceStatus = newStatus
-                        when (newStatus) {
-                            PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
-                            PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
-                            PaceStatus.ON_PACE  -> { /* no alert for returning to pace */ }
+                    // GPS-based pace status — only when MQTT monitor is not connected.
+                    // When connected, HR-based pace status is set by the MQTT coroutine above.
+                    if (!mqttRepository.isConnected.value) {
+                        session.updatePaceStatus(speedMph.toDouble())
+                        val newStatus = session.paceStatus
+                        if (newStatus != prevPaceStatus) {
+                            prevPaceStatus = newStatus
+                            when (newStatus) {
+                                PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
+                                PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
+                                PaceStatus.ON_PACE  -> { }
+                            }
                         }
                     }
 
-                    // Time buckets — only while moving
+                    // Time buckets — always accumulate while moving;
+                    // paceStatus source is GPS (no monitor) or HR (monitor connected)
                     when (session.paceStatus) {
                         PaceStatus.ON_PACE  -> session.timeOnPace  += 500L
                         PaceStatus.TOO_FAST -> session.timeTooFast += 500L
@@ -355,9 +406,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 // Below 0.5 mph: speed display updates but paceStatus and
                 // prevPaceStatus are frozen — no alert, no time accumulation
             } else {
-                // HII: accumulate active time on every tick regardless of speed.
-                // HR-based paceStatus will be driven by the monitor in Milestone 6.
-                session.timeOnPace += 500L
+                // HII: accumulate time each GPS tick.
+                // paceStatus is HR-driven by the MQTT coroutine when monitor is connected;
+                // defaults to ON_PACE when no monitor is attached.
+                when (session.paceStatus) {
+                    PaceStatus.ON_PACE  -> session.timeOnPace  += 500L
+                    PaceStatus.TOO_FAST -> session.timeTooFast += 500L
+                    PaceStatus.TOO_SLOW -> session.timeTooSlow += 500L
+                }
             }
 
             // Auto-stop: 60 ticks × 500ms = 30 s below 0.5 mph — LISS only;
@@ -411,6 +467,19 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    // Builds the JSON payload published to cardio/session at session start.
+    // The FPGA uses this to know the HR target range and session type.
+    private fun buildSessionConfigJson(session: TrainingSession, setup: SetupUiState): String =
+        JSONObject().apply {
+            put("type",        setup.trainingType.name)
+            put("subType",     if (setup.trainingType == TrainingType.LISS)
+                                   setup.lissType.name else setup.hiiType.name)
+            put("durationMs",  session.durationSet)
+            put("hrTargetMin", session.hrTargetMin)
+            put("hrTargetMax", session.hrTargetMax)
+            if (session is HighIntensityInterval) put("numIntervals", session.numIntervals)
+        }.toString()
 
     // Computes max heart rate using the formula: maxHR = 220 − age.
     // Falls back to 190 (≈ age 30) if the DOB string cannot be parsed.

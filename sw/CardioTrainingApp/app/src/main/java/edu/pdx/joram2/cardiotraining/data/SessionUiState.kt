@@ -42,5 +42,9 @@ data class SessionUiState(
 
     val isSessionActive: Boolean  = false,
     // Racking-only: carried load, stored in lbs regardless of unitSystem
-    val rackingWeightLbs: Double  = 0.0
+    val rackingWeightLbs: Double  = 0.0,
+
+    // Biometric monitor (MQTT)
+    val isMonitorConnected: Boolean = false,
+    val currentBpm: Int             = 0
 )
