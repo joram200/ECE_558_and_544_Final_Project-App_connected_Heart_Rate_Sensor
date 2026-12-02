@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.LissType
+import edu.pdx.joram2.cardiotraining.data.domain.PaceStatus
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionSubtitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionTitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.formatDistance
@@ -97,7 +98,8 @@ fun ActiveScreen(
             if (state.trainingType == TrainingType.HII) {
                 val phaseColor = if (state.isResting) Color(0xFF1565C0) else Color(0xFF2E7D32)
                 Text(
-                    text  = if (state.isResting) "Rest" else "Work — Interval ${state.currentInterval} / ${state.totalIntervals}",
+                    text  = if (state.isResting) "Rest — Interval ${state.currentInterval} complete"
+                            else                 "Work — Interval ${state.currentInterval} / ${state.totalIntervals}",
                     color = phaseColor,
                     style = MaterialTheme.typography.titleLarge
                 )
@@ -106,6 +108,27 @@ fun ActiveScreen(
                     val phaseRemainingMs = phaseDurationMs - (state.elapsedTimeMs % phaseDurationMs)
                     val nextLabel = if (state.isResting) "Next interval" else "Rest"
                     Text("$nextLabel in ${formatElapsed(phaseRemainingMs)}")
+                }
+                // During rest: show interval-end HR and progression evaluation
+                if (state.isResting && state.lastIntervalEndBpm > 0) {
+                    val evalColor = when (state.paceStatus) {
+                        PaceStatus.ON_PACE  -> Color(0xFF2E7D32)
+                        PaceStatus.TOO_SLOW -> Color(0xFF1565C0)
+                        PaceStatus.TOO_FAST -> Color(0xFFC62828)
+                    }
+                    Text(
+                        text  = "End HR: ${state.lastIntervalEndBpm} bpm",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = when (state.paceStatus) {
+                            PaceStatus.ON_PACE  -> "▲ Progressive — HR built on previous interval"
+                            PaceStatus.TOO_SLOW -> "▼ Regressed — HR lower than previous interval"
+                            PaceStatus.TOO_FAST -> "⚡ Target ceiling hit — reduce intensity"
+                        },
+                        color = evalColor,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
                 }
             }
 

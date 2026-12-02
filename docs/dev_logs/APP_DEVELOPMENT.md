@@ -675,3 +675,104 @@ environmental (network connectivity). Will re-test when device is reconnected.
 | `ui/viewmodel/SessionViewModel.kt` | Added barometer coroutine; start/stop lifecycle; elevation accumulation in state and entity |
 | `ui/screen/ActiveScreen.kt` | Scrollable layout; HR zone colour; elevation row for LISS |
 | `ui/screen/SummaryScreen.kt` | Scrollable layout; elevation section; rule-based suggestions |
+
+---
+
+## Milestone 8 — Summary Screen Graphs + HIIT Pace Logic Restructure
+
+**Date:** 2026-12-01
+
+### Overview
+
+Implemented Canvas-based line graphs on the Summary screen (HR, Speed, Terrain profile),
+restructured the HIIT pace evaluation to use interval-progression rules, and completed
+all associated data-layer work (speed/altitude samples persisted in Room).
+
+### HIIT Pace Logic Restructure
+
+The original `HighIntensityInterval.updatePaceStatus(bpm)` did a simple HR-range check.
+The new design evaluates _progression_ across intervals rather than instantaneous range:
+
+| Rule (priority order) | Result |
+|---|---|
+| `bpm ≥ hrTargetMin` on a non-final interval | `TOO_FAST` — target zone entered too early |
+| `bpm ≤ prevIntervalEndBpm` (after interval 1) | `TOO_SLOW` — HR failed to progress (same or lower) |
+| Otherwise | `ON_PACE` — HR built on the previous interval |
+
+`updatePaceStatus(bpm)` now contains the full evaluation and is called per tick during
+work phases (live display) and definitively by `recordIntervalEnd(bpm, isLastInterval)`
+at the work→rest transition. `endOfIntervalBpm` is set in `recordIntervalEnd` only —
+not during live ticks.
+
+The ViewModel's timer coroutine calls `recordIntervalEnd` using `_uiState.value.currentBpm`
+(the last received BPM) when the phase transitions to rest. Per-interval evaluation
+results are counted in `hiiOnPaceCount / hiiTooSlowCount / hiiTooFastCount` on
+`SessionUiState` and shown as suggestion text on the Summary screen.
+
+HIIT GPS time accumulation was simplified: all ticks accumulate `timeOnPace` as
+"total active time" regardless of phase. Per-interval evaluation is tracked separately.
+
+### Speed + Terrain Sample Persistence
+
+A new `SpeedSampleEntity` table (DB v5 → v6, `MIGRATION_5_6`) stores per-GPS-tick
+samples for LISS sessions:
+- `offsetMs` — elapsed time since session start
+- `speedMph` — instantaneous speed
+- `distanceMiles` — cumulative distance at this tick
+- `altitudeDeltaM` — altitude relative to session start (from `lastAltitudeM`)
+
+Samples are buffered in `pendingSpeedSamples: MutableList<SpeedSampleEntity>` (using
+`sessionId = 0` as placeholder) and batch-inserted after the session row is committed
+(same pattern as HR samples). `SpeedSampleEntity` is used as the buffer type directly
+so the fourth field `altitudeDeltaM` is included without a custom data class.
+
+### Canvas Line Graphs (`SessionLineGraph`)
+
+A new `ui/util/SessionLineGraph.kt` composable draws segmented polylines on a Compose
+`Canvas`. Each segment is coloured by a `colorForY: (Float) -> Color` lambda:
+
+**HR graph** (shown when `hrSamples.size ≥ 2`):
+- x = `offsetMs.toFloat()`, y = `bpm.toFloat()`
+- Blue / Green / Red for below / in / above target zone
+- Single green when no HR target is configured
+
+**Speed graph** (LISS only, `speedSamples.size ≥ 2`):
+- x = `offsetMs.toFloat()`, y = `speedMph.toFloat()` (converted for metric)
+- Blue / Green / Red vs pace min/max
+
+**Terrain profile** (LISS + barometer active, `altitudeDeltaM ≠ 0` present):
+- x = `distanceMiles.toFloat()` (cumulative distance), y = `altitudeDeltaM.toFloat()`
+- y = 0 is level, y > 0 is above start elevation (uphill), y < 0 is below (downhill)
+- Deep orange / Grey / Deep purple for uphill / level / downhill (threshold ± 1 m)
+- `yZeroLine = true` draws a faint reference line at y = 0
+
+The graph composable uses `Float` for both axes so HR/Speed charts pass `offsetMs.toFloat()`
+while the terrain chart passes `distanceMiles.toFloat()` without a type change.
+
+### Active Screen — HIIT Rest Phase Display
+
+During rest, when monitor data was received:
+- "End HR: N bpm" at `titleMedium` size
+- Evaluation text in zone colour: "▲ Progressive", "▼ Regressed", or "⚡ Target ceiling hit"
+
+### Build
+
+`BUILD SUCCESSFUL`, zero warnings after redundant `is HighIntensityInterval` check
+inside already-smart-cast block was removed.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/domain/HighIntensityInterval.kt` | Progression-rule `updatePaceStatus`; `recordIntervalEnd(bpm, isLastInterval)`; `evaluatingLastInterval` flag; `≤` for TOO_SLOW; `hrTargetMin` for TOO_FAST check |
+| `data/db/SpeedSampleEntity.kt` | **New** — offsetMs, speedMph, distanceMiles, altitudeDeltaM |
+| `data/db/SpeedSampleDao.kt` | **New** — insert + getSamplesForSession |
+| `data/SpeedSampleRepository.kt` | **New** |
+| `data/db/AppDatabase.kt` | Version 5 → 6; `MIGRATION_5_6`; `speedSampleDao()` |
+| `data/SessionUiState.kt` | Added `lastIntervalEndBpm`, `hiiOnPaceCount/TooSlowCount/TooFastCount` |
+| `CardioTrainingApp.kt` | Added `speedSampleRepository` |
+| `ui/viewmodel/SessionViewModel.kt` | Speed sample buffering + batch insert; `_lastSessionId` StateFlow; `lastSessionHrSamples` / `lastSessionSpeedSamples`; HIIT BPM coroutine gated on work phase; `recordIntervalEnd` at timer transition |
+| `ui/AppContent.kt` | Collects `hrSamples` + `speedSamples` and passes to `SummaryScreen` |
+| `ui/util/SessionLineGraph.kt` | **New** — Canvas segmented line chart with `Float` x-axis |
+| `ui/screen/ActiveScreen.kt` | HIIT rest phase: end HR + evaluation text |
+| `ui/screen/SummaryScreen.kt` | HR graph, Speed graph, Terrain profile; updated HIIT suggestion rules |

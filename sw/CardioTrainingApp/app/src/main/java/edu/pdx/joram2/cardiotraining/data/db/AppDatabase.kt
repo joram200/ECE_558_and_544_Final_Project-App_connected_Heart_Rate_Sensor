@@ -7,11 +7,12 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [SessionEntity::class, HrSampleEntity::class], version = 5, exportSchema = false)
+@Database(entities = [SessionEntity::class, HrSampleEntity::class, SpeedSampleEntity::class], version = 6, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun sessionDao(): SessionDao
     abstract fun hrSampleDao(): HrSampleDao
+    abstract fun speedSampleDao(): SpeedSampleDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -47,6 +48,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS speed_samples (
+                        id              INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        sessionId       INTEGER NOT NULL,
+                        offsetMs        INTEGER NOT NULL,
+                        speedMph        REAL    NOT NULL,
+                        distanceMiles   REAL    NOT NULL,
+                        altitudeDeltaM  REAL    NOT NULL DEFAULT 0.0,
+                        FOREIGN KEY(sessionId) REFERENCES sessions(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_speed_samples_sessionId ON speed_samples (sessionId)"
+                )
+            }
+        }
+
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sessions ADD COLUMN elevationGainM REAL NOT NULL DEFAULT 0.0")
@@ -61,7 +83,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "cardio_db"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { INSTANCE = it }
             }

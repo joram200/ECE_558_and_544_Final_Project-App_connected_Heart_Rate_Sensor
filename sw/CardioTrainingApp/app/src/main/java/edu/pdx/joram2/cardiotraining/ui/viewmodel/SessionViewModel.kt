@@ -16,10 +16,12 @@ import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
 import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.SetupUiState
+import edu.pdx.joram2.cardiotraining.data.SpeedSampleRepository
 import edu.pdx.joram2.cardiotraining.data.TrackingRepository
 import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.UnitSystem
 import edu.pdx.joram2.cardiotraining.data.db.SessionEntity
+import edu.pdx.joram2.cardiotraining.data.db.SpeedSampleEntity
 import edu.pdx.joram2.cardiotraining.data.domain.Anaerobic
 import edu.pdx.joram2.cardiotraining.data.domain.HighIntensityInterval
 import edu.pdx.joram2.cardiotraining.data.domain.LowIntensitySteadyState
@@ -38,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -48,19 +52,37 @@ import org.json.JSONObject
 
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val ctx                 = application.applicationContext
-    private val repository          = (application as CardioTrainingApp).repository
-    private val hrSampleRepository  = (application as CardioTrainingApp).hrSampleRepository
-    private val settingsRepository  = (application as CardioTrainingApp).settingsRepository
-    private val mqttRepository      = (application as CardioTrainingApp).mqttRepository
-    private val barometerRepository = (application as CardioTrainingApp).barometerRepository
+    private val ctx                   = application.applicationContext
+    private val repository            = (application as CardioTrainingApp).repository
+    private val hrSampleRepository    = (application as CardioTrainingApp).hrSampleRepository
+    private val speedSampleRepository = (application as CardioTrainingApp).speedSampleRepository
+    private val settingsRepository    = (application as CardioTrainingApp).settingsRepository
+    private val mqttRepository        = (application as CardioTrainingApp).mqttRepository
+    private val barometerRepository   = (application as CardioTrainingApp).barometerRepository
 
-    // Session ID returned by Room after insert — used to key HR sample rows.
-    private var lastSessionId: Int = 0
+    // Session ID returned by Room after insert — drives reactive graph sample flows.
+    private val _lastSessionId = MutableStateFlow(0)
 
     // HR samples buffered in memory during a session; batch-inserted after the
     // session row is committed so we have the correct sessionId foreign key.
-    private val pendingHrSamples = mutableListOf<Pair<Long, Int>>()  // (offsetMs, bpm)
+    private val pendingHrSamples    = mutableListOf<Pair<Long, Int>>()      // (offsetMs, bpm)
+    private val pendingSpeedSamples = mutableListOf<SpeedSampleEntity>()   // sessionId=0 placeholder
+
+    // ── Graph data for the most recent session (Summary screen) ──────────────
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val lastSessionHrSamples: StateFlow<List<HrSampleEntity>> = _lastSessionId
+        .flatMapLatest { id ->
+            if (id > 0) hrSampleRepository.getSamplesForSession(id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val lastSessionSpeedSamples: StateFlow<List<SpeedSampleEntity>> = _lastSessionId
+        .flatMapLatest { id ->
+            if (id > 0) speedSampleRepository.getSamplesForSession(id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // ── Max heart rate (220 − age), derived from persisted date of birth ─────
 
@@ -200,6 +222,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         autoStopCounter = 0
         prevPhaseIndex = -1
         pendingHrSamples.clear()
+        pendingSpeedSamples.clear()
         basePressureHpa = 0f
         lastAltitudeM   = 0.0
 
@@ -227,9 +250,13 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 rackingWeightLbs  = if (setup.lissType == LissType.RACKING) setup.rackingWeightLbs else 0.0,
                 hrTargetMin       = activeSession!!.hrTargetMin,
                 hrTargetMax       = activeSession!!.hrTargetMax,
-                isBarometerActive = false,   // set to true once first pressure reading arrives
-                elevationGainM    = 0.0,
-                elevationLossM    = 0.0
+                isBarometerActive  = false,   // set to true once first pressure reading arrives
+                elevationGainM     = 0.0,
+                elevationLossM     = 0.0,
+                lastIntervalEndBpm = 0,
+                hiiOnPaceCount     = 0,
+                hiiTooSlowCount    = 0,
+                hiiTooFastCount    = 0
             )
         }
 
@@ -282,14 +309,20 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         lastAltitudeM   = 0.0
 
         if (entity != null) {
-            val samples = pendingHrSamples.toList()
+            val hrSamples    = pendingHrSamples.toList()
+            val speedSamples = pendingSpeedSamples.toList()
             pendingHrSamples.clear()
+            pendingSpeedSamples.clear()
             viewModelScope.launch {
-                lastSessionId = repository.insertSession(entity).toInt()
-                samples.forEach { (offsetMs, bpm) ->
+                val sessionId = repository.insertSession(entity).toInt()
+                _lastSessionId.value = sessionId
+                hrSamples.forEach { (offsetMs, bpm) ->
                     hrSampleRepository.insertSample(
-                        HrSampleEntity(sessionId = lastSessionId, offsetMs = offsetMs, bpm = bpm)
+                        HrSampleEntity(sessionId = sessionId, offsetMs = offsetMs, bpm = bpm)
                     )
+                }
+                speedSamples.forEach { sample ->
+                    speedSampleRepository.insertSample(sample.copy(sessionId = sessionId))
                 }
             }
         }
@@ -329,8 +362,33 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     session.currentInterval = currentInterval
 
                     if (phaseIndex != prevPhaseIndex && prevPhaseIndex != -1) {
-                        if (isResting) _alertEvents.emit(AlertEvent.IntervalComplete)
-                        else           _alertEvents.emit(AlertEvent.RestComplete)
+                        if (isResting) {
+                            _alertEvents.emit(AlertEvent.IntervalComplete)
+                            // Evaluate this interval's progression at the work→rest transition
+                            if (mqttRepository.isConnected.value) {
+                                val finalBpm    = _uiState.value.currentBpm
+                                val isLast      = currentInterval == session.numIntervals
+                                session.recordIntervalEnd(finalBpm, isLast)
+                                val evaluation  = session.paceStatus
+                                if (evaluation != prevPaceStatus) {
+                                    prevPaceStatus = evaluation
+                                    when (evaluation) {
+                                        PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
+                                        PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
+                                        PaceStatus.ON_PACE  -> { }
+                                    }
+                                }
+                                _uiState.update { ui -> ui.copy(
+                                    paceStatus         = evaluation,
+                                    lastIntervalEndBpm = session.endOfIntervalBpm,
+                                    hiiOnPaceCount     = ui.hiiOnPaceCount  + if (evaluation == PaceStatus.ON_PACE)  1 else 0,
+                                    hiiTooSlowCount    = ui.hiiTooSlowCount + if (evaluation == PaceStatus.TOO_SLOW) 1 else 0,
+                                    hiiTooFastCount    = ui.hiiTooFastCount + if (evaluation == PaceStatus.TOO_FAST) 1 else 0
+                                ) }
+                            }
+                        } else {
+                            _alertEvents.emit(AlertEvent.RestComplete)
+                        }
                     }
                     prevPhaseIndex = phaseIndex
                 }
@@ -356,18 +414,30 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 if (!mqttRepository.isConnected.value || bpm <= 0) return@collect
                 val session = activeSession ?: return@collect
 
-                session.updatePaceStatus(bpm)
-                val newStatus = session.paceStatus
-                if (newStatus != prevPaceStatus) {
-                    prevPaceStatus = newStatus
-                    when (newStatus) {
-                        PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
-                        PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
-                        PaceStatus.ON_PACE  -> { }
+                if (session is HighIntensityInterval) {
+                    // HII: call updatePaceStatus only during work phases so the live
+                    // display reflects the progression check; paceStatus is finalised
+                    // at interval end by recordIntervalEnd (called in the timer coroutine).
+                    if (!_uiState.value.isResting) {
+                        session.updatePaceStatus(bpm)
+                        _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
+                    } else {
+                        _uiState.update { it.copy(currentBpm = bpm) }
                     }
+                } else {
+                    // LISS: per-tick HR range check with live alerts
+                    session.updatePaceStatus(bpm)
+                    val newStatus = session.paceStatus
+                    if (newStatus != prevPaceStatus) {
+                        prevPaceStatus = newStatus
+                        when (newStatus) {
+                            PaceStatus.TOO_SLOW -> _alertEvents.emit(AlertEvent.TooSlow)
+                            PaceStatus.TOO_FAST -> _alertEvents.emit(AlertEvent.TooFast)
+                            PaceStatus.ON_PACE  -> { }
+                        }
+                    }
+                    _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
                 }
-
-                _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
 
                 // Buffer sample — batch-inserted into hr_samples on session stop
                 pendingHrSamples.add(Pair(TrackingRepository.elapsedMs.value, bpm))
@@ -460,14 +530,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 // Below 0.5 mph: speed display updates but paceStatus and
                 // prevPaceStatus are frozen — no alert, no time accumulation
             } else {
-                // HII: accumulate time each GPS tick.
-                // paceStatus is HR-driven by the MQTT coroutine when monitor is connected;
-                // defaults to ON_PACE when no monitor is attached.
-                when (session.paceStatus) {
-                    PaceStatus.ON_PACE  -> session.timeOnPace  += 500L
-                    PaceStatus.TOO_FAST -> session.timeTooFast += 500L
-                    PaceStatus.TOO_SLOW -> session.timeTooSlow += 500L
-                }
+                // HII: all GPS ticks count as active time regardless of phase.
+                // Per-interval progression is tracked via recordIntervalEnd at work→rest
+                // transitions; the GPS time bucket is only used for "total active time".
+                session.timeOnPace += 500L
             }
 
             // Auto-stop: 60 ticks × 500ms = 30 s below 0.5 mph — LISS only;
@@ -482,6 +548,17 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     autoStopCounter = 0
                 }
+            }
+
+            // Buffer speed+terrain sample for every LISS GPS tick (including stationary)
+            if (session is LowIntensitySteadyState) {
+                pendingSpeedSamples.add(SpeedSampleEntity(
+                    sessionId      = 0,   // placeholder; replaced on insert
+                    offsetMs       = TrackingRepository.elapsedMs.value,
+                    speedMph       = speedMph.toDouble(),
+                    distanceMiles  = session.distanceMeasured,
+                    altitudeDeltaM = lastAltitudeM
+                ))
             }
 
             lastLocation = location

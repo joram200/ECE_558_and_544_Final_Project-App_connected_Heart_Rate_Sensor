@@ -12,6 +12,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import edu.pdx.joram2.cardiotraining.CardioTrainingApp
+import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
+import edu.pdx.joram2.cardiotraining.data.db.SpeedSampleEntity
 import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ActiveScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ArchiveScreen
@@ -55,8 +57,10 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
 
         // ── Session flow (Setup → Active → Summary) ───────────
         composable("session") {
-            val uiState    by viewModel.uiState.collectAsStateWithLifecycle()
-            val setupState by viewModel.setupState.collectAsStateWithLifecycle()
+            val uiState       by viewModel.uiState.collectAsStateWithLifecycle()
+            val setupState    by viewModel.setupState.collectAsStateWithLifecycle()
+            val hrSamples     by viewModel.lastSessionHrSamples.collectAsStateWithLifecycle()
+            val speedSamples  by viewModel.lastSessionSpeedSamples.collectAsStateWithLifecycle()
 
             // If we arrive here after a completed session's Summary, reset to Setup
             LaunchedEffect(Unit) {
@@ -91,6 +95,8 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
                 )
                 AppScreen.SUMMARY -> SummaryScreen(
                     state        = uiState,
+                    hrSamples    = hrSamples,
+                    speedSamples = speedSamples,
                     onNewSession = viewModel::onNewSession,
                     onBack       = { navController.popBackStack() }
                 )

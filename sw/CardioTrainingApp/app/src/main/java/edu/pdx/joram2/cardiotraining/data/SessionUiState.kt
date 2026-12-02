@@ -53,5 +53,11 @@ data class SessionUiState(
     // Barometer — elevation tracking (LISS only)
     val isBarometerActive: Boolean  = false,
     val elevationGainM: Double      = 0.0,
-    val elevationLossM: Double      = 0.0
+    val elevationLossM: Double      = 0.0,
+
+    // HII interval-level evaluation (populated once per completed interval when monitor connected)
+    val lastIntervalEndBpm: Int     = 0,
+    val hiiOnPaceCount: Int         = 0,
+    val hiiTooSlowCount: Int        = 0,
+    val hiiTooFastCount: Int        = 0
 )
