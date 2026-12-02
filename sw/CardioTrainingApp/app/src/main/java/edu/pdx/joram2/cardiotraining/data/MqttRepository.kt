@@ -3,6 +3,7 @@ package edu.pdx.joram2.cardiotraining.data
 import com.hivemq.client.mqtt.MqttClient
 import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient
+import edu.pdx.joram2.cardiotraining.data.domain.PaceStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,10 +28,22 @@ class MqttRepository(settingsRepository: SettingsRepository) {
     // ── Published state ───────────────────────────────────────────────────────
 
     /** Latest BPM received from the biometric monitor; 0 when no session / not connected. */
-    val liveBpm     : MutableStateFlow<Int>     = MutableStateFlow(0)
+    val liveBpm     : MutableStateFlow<Int>          = MutableStateFlow(0)
+
+    /**
+     * Pace status reported by the FPGA in the most recent biometrics payload, or null if
+     * the payload contained only a BPM value (plain integer or JSON without "paceStatus").
+     *
+     * When non-null this value takes precedence over the app-computed pace status
+     * (FPGA-override).  The FPGA derives this from the hrTargetMin/hrTargetMax values
+     * sent in the session-config payload at session start.
+     *
+     * Expected JSON field: "paceStatus" with values "ON_PACE" | "TOO_FAST" | "TOO_SLOW".
+     */
+    val livePaceStatus : MutableStateFlow<PaceStatus?> = MutableStateFlow(null)
 
     /** True while an MQTT session is active and the connection handshake succeeded. */
-    val isConnected : MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isConnected : MutableStateFlow<Boolean>      = MutableStateFlow(false)
 
     // ── Settings shadow ───────────────────────────────────────────────────────
 
@@ -68,12 +81,13 @@ class MqttRepository(settingsRepository: SettingsRepository) {
         connect(brokerHost, brokerPort, sessionConfigJson)
     }
 
-    /** Disconnects from the broker and resets [liveBpm] and [isConnected]. */
+    /** Disconnects from the broker and resets [liveBpm], [livePaceStatus], and [isConnected]. */
     fun disconnect() {
         client?.disconnect()
-        client          = null
-        isConnected.value = false
-        liveBpm.value     = 0
+        client               = null
+        isConnected.value    = false
+        liveBpm.value        = 0
+        livePaceStatus.value = null
     }
 
     /**
@@ -118,23 +132,45 @@ class MqttRepository(settingsRepository: SettingsRepository) {
             .callback { publish ->
                 val buf: ByteBuffer = publish.payload.orElse(null) ?: return@callback
                 val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                parseBpm(String(bytes, Charsets.UTF_8))
-                    ?.let { bpm -> liveBpm.value = bpm }
+                parsePayload(String(bytes, Charsets.UTF_8))
             }
             .send()
     }
 
     /**
-     * Accepts two payload formats from the ESP32/FPGA:
-     *   - Plain integer:   "72"
-     *   - JSON object:     {"bpm": 72}
+     * Parses the biometrics payload published by the ESP32/FPGA and updates
+     * [liveBpm] and [livePaceStatus].
+     *
+     * Accepted formats:
+     *   - Plain integer:              "72"
+     *     → liveBpm = 72, livePaceStatus = null (FPGA-override inactive)
+     *   - JSON without paceStatus:    {"bpm": 72}
+     *     → liveBpm = 72, livePaceStatus = null
+     *   - JSON with paceStatus:       {"bpm": 72, "paceStatus": "TOO_FAST"}
+     *     → liveBpm = 72, livePaceStatus = PaceStatus.TOO_FAST (FPGA-override active)
+     *
+     * Valid "paceStatus" values: "ON_PACE", "TOO_FAST", "TOO_SLOW".
+     * Any unrecognised value is treated as null (app falls back to its own computation).
      */
-    private fun parseBpm(text: String): Int? {
-        text.trim().toIntOrNull()?.let { return it }
-        return try {
-            JSONObject(text).getInt("bpm")
+    private fun parsePayload(text: String) {
+        // Plain integer — no paceStatus
+        text.trim().toIntOrNull()?.let { bpm ->
+            liveBpm.value        = bpm
+            livePaceStatus.value = null
+            return
+        }
+        // JSON object
+        try {
+            val json = JSONObject(text)
+            liveBpm.value        = json.getInt("bpm")
+            livePaceStatus.value = when (json.optString("paceStatus", "")) {
+                "ON_PACE"  -> PaceStatus.ON_PACE
+                "TOO_FAST" -> PaceStatus.TOO_FAST
+                "TOO_SLOW" -> PaceStatus.TOO_SLOW
+                else       -> null
+            }
         } catch (_: Exception) {
-            null
+            // malformed payload — ignore
         }
     }
 

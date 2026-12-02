@@ -776,3 +776,144 @@ inside already-smart-cast block was removed.
 | `ui/util/SessionLineGraph.kt` | **New** — Canvas segmented line chart with `Float` x-axis |
 | `ui/screen/ActiveScreen.kt` | HIIT rest phase: end HR + evaluation text |
 | `ui/screen/SummaryScreen.kt` | HR graph, Speed graph, Terrain profile; updated HIIT suggestion rules |
+
+---
+
+## Milestone 9 — Archive Screen Updates + FPGA-Override Restoration
+
+**Date:** 2026-12-02
+
+### Overview
+
+Three areas of work completed in this milestone: (1) the Archive screen now shows
+expandable session cards with the same graphs as the Summary screen; (2) the HIIT
+HR graph was updated across both screens to show three distinct interval-progression
+states; (3) the FPGA paceStatus override path was identified as missing and
+restored.
+
+### Archive Screen — Expandable Cards with Graphs
+
+#### DB schema v6 → v7
+
+Two columns added to the `sessions` table to store the HR monitor target zone that
+was active during the session:
+- `hrTargetMin INTEGER NOT NULL DEFAULT 0`
+- `hrTargetMax INTEGER NOT NULL DEFAULT 0`
+
+`MIGRATION_6_7` runs two `ALTER TABLE` statements. These are populated from
+`_uiState.value.hrTargetMin/hrTargetMax` in `onStopSession()`.  Sessions without a
+connected monitor retain the default `0 / 0`, which suppresses HR-zone UI in the
+archive.
+
+#### ViewModel — archive selection toggle
+
+A new `_archiveSessionId: MutableStateFlow<Int>` tracks the currently expanded card
+ID (0 = none). Two reactive `StateFlow`s — `archiveHrSamples` and
+`archiveSpeedSamples` — use `flatMapLatest` on this ID, mirroring the same pattern
+used for `lastSessionHrSamples` / `lastSessionSpeedSamples`. `onArchiveSessionSelected(id)`
+toggles the value: selecting an already-open card sets the ID to 0, collapsing it.
+
+#### ArchiveCard — expandable layout
+
+`ArchiveCard` now accepts `isExpanded`, `hrSamples`, `speedSamples`, and `onToggle`
+parameters. The entire card is wrapped in `clickable` to toggle expansion.
+
+Expanded content added:
+
+| Section | Condition |
+|---------|-----------|
+| Elevation (↑ Gained / ↓ Lost) | `elevationGainM > 0 \|\| elevationLossM > 0` |
+| HR target zone display | `hrTargetMin > 0` |
+| HR graph | `hrSamples.size ≥ 2` |
+| Speed graph | LISS and `speedSamples.size ≥ 2` |
+| Terrain profile | LISS and any `altitudeDeltaM ≠ 0` |
+
+The archive always displays speed in Imperial (mph) since no live unit state is
+available outside a session.
+
+### HIIT HR Graph — Three-State Interval Coloring
+
+#### `SessionLineGraph` API change
+
+`colorForY: (Float) -> Color` renamed to `colorFor: (x: Float, y: Float) -> Color`.
+The added `x` parameter (data-space value, e.g. `offsetMs`) allows callers to key
+color on position rather than just y-value. All existing call sites that only need
+y use `{ _, y -> … }` with no functional change.
+
+#### `buildHiiHrColorFn`
+
+A private helper (duplicated in `SummaryScreen` and `ArchiveScreen`) reconstructs
+per-interval `PaceStatus` from the HR sample trace and returns a
+`(offsetMs: Float, bpm: Float) -> Color` lambda:
+
+1. `phaseDurationMs = durationSetMs / (numIntervals × 2)`
+2. For each work interval `i`, find the last HR sample in that phase → `endBpm[i]`
+3. Apply the same rules as `HighIntensityInterval.recordIntervalEnd` /
+   `updatePaceStatus`:
+   - `endBpm ≥ hrTargetMin` on a non-final interval → `TOO_FAST` (red)
+   - `endBpm ≤ prevIntervalEndBpm` (after interval 1) → `TOO_SLOW` (blue)
+   - otherwise → `ON_PACE` (green)
+4. The returned lambda maps `offsetMs → phaseIndex → intervalIndex → Color`.
+   Rest-phase samples inherit the colour of the preceding work interval.
+
+HIIT HR graph legend: **Progressing** (green) / **Stagnated / Regressed** (blue) /
+**Ceiling hit** (red).
+
+LISS HR graph coloring is unchanged — range-based (blue / green / red vs
+`hrTargetMin..hrTargetMax`).
+
+### FPGA-Override Restoration
+
+#### Problem identified
+
+The Proposal specifies that the Monitor publishes **both BPM and paceStatus**
+(`"Too fast, too slow, on pace"`) over `cardio/biometrics`.  The old `parseBpm()`
+function only extracted the `bpm` field from the JSON payload, silently discarding
+any `paceStatus` sent by the FPGA.  The ViewModel's MQTT BPM coroutine always called
+`session.updatePaceStatus(bpm)` app-side, so the FPGA-override path was never
+implemented.
+
+#### Fix — `MqttRepository`
+
+`parseBpm()` replaced by `parsePayload()`, which now also sets
+`livePaceStatus: MutableStateFlow<PaceStatus?>`:
+
+| Payload format | `liveBpm` | `livePaceStatus` |
+|----------------|-----------|-----------------|
+| Plain integer `"72"` | 72 | null |
+| JSON `{"bpm": 72}` | 72 | null |
+| JSON `{"bpm": 72, "paceStatus": "TOO_FAST"}` | 72 | `PaceStatus.TOO_FAST` |
+
+Valid `"paceStatus"` values: `"ON_PACE"`, `"TOO_FAST"`, `"TOO_SLOW"`. Any
+unrecognised string resolves to null (app falls back to its own computation).
+`livePaceStatus` resets to null on `disconnect()`.
+
+#### Fix — `SessionViewModel`
+
+The MQTT BPM coroutine now checks `mqttRepository.livePaceStatus.value` on each
+tick. When non-null, `session.paceStatus` is assigned directly (FPGA wins). When
+null, `session.updatePaceStatus(bpm)` is called as before.
+
+#### Planned migration to monitor
+
+The app-side progression evaluation logic — `updatePaceStatus(bpm)` for all training
+types and `recordIntervalEnd(bpm, isLastInterval)` for HIIT — is intended to migrate
+to the monitor firmware side once the full apparatus is integrated.  When this
+migration is complete the FPGA/ESP will compute and publish paceStatus in every
+biometrics message, and the app-side `updatePaceStatus` / `recordIntervalEnd` calls
+will become dead code (removed at that point).  The FPGA-override path added in this
+milestone is the receiver hook that makes this migration possible without any further
+changes to the Android app.
+
+### Files Changed
+
+| File | Change |
+|------|--------|
+| `data/db/SessionEntity.kt` | Added `hrTargetMin: Int` and `hrTargetMax: Int` columns |
+| `data/db/AppDatabase.kt` | Version 6 → 7; added `MIGRATION_6_7` |
+| `data/MqttRepository.kt` | `parseBpm` → `parsePayload`; added `livePaceStatus: MutableStateFlow<PaceStatus?>`; resets on disconnect |
+| `ui/viewmodel/SessionViewModel.kt` | Added `_archiveSessionId`, `archiveSessionId`, `archiveHrSamples`, `archiveSpeedSamples`, `onArchiveSessionSelected()`; FPGA-override check in MQTT BPM coroutine; `hrTargetMin/Max` stored in `SessionEntity` on stop |
+| `ui/AppContent.kt` | Collects archive selection + sample flows; passes to `ArchiveScreen` |
+| `ui/util/SessionLineGraph.kt` | `colorForY: (Float) → Color` → `colorFor: (Float, Float) → Color`; passes `x1` to `colorFor` in `drawGraph` |
+| `ui/screen/SummaryScreen.kt` | `buildHiiHrColorFn`; three-state HII HR graph; `colorFor` call sites updated |
+| `ui/screen/ArchiveScreen.kt` | Expandable `ArchiveCard` with elevation, HR zone, HR graph, Speed graph, Terrain profile; `buildHiiHrColorFn`; `colorFor` call sites updated |

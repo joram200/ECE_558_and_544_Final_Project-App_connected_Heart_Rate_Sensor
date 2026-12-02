@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.dp
  *
  * @param title          Label shown above the graph.
  * @param samples        (x, y) pairs sorted by x.
- * @param colorForY      Returns the line colour for a given y-value.
+ * @param colorFor       Returns the segment colour given the data-space (x, y) of the
+ *                       segment's start point.  Callers that only need y can ignore x
+ *                       with `{ _, y -> … }`.  Callers that need x (e.g. HII interval
+ *                       colouring keyed on offsetMs) can use both.
  * @param yUnit          Unit string shown on the y-axis labels (e.g. "bpm", "mph", "m").
  * @param yZeroLine      If true, a faint zero line is drawn across the graph (useful for
  *                       terrain profiles where y = 0 is level ground).
@@ -40,7 +43,7 @@ import androidx.compose.ui.unit.dp
 fun SessionLineGraph(
     title      : String,
     samples    : List<Pair<Float, Float>>,
-    colorForY  : (Float) -> Color,
+    colorFor   : (x: Float, y: Float) -> Color,
     yUnit      : String = "",
     yZeroLine  : Boolean = false,
     legend     : List<Pair<String, Color>> = emptyList(),
@@ -81,7 +84,7 @@ fun SessionLineGraph(
                     strokeWidth = 1.dp.toPx()
                 )
             }
-            drawGraph(samples, xMin, xMax, yMin, yRange, colorForY)
+            drawGraph(samples, xMin, xMax, yMin, yRange, colorFor)
         }
 
         Text(
@@ -118,7 +121,7 @@ private fun DrawScope.drawGraph(
     xMax       : Float,
     yMin       : Float,
     yRange     : Float,
-    colorForY  : (Float) -> Color
+    colorFor   : (x: Float, y: Float) -> Color
 ) {
     val w           = size.width
     val h           = size.height
@@ -135,7 +138,7 @@ private fun DrawScope.drawGraph(
         val cy2 = h - ((y2 - yMin) / yRange * h)
 
         drawLine(
-            color       = colorForY(y1),
+            color       = colorFor(x1, y1),
             start       = Offset(cx1, cy1.coerceIn(0f, h)),
             end         = Offset(cx2, cy2.coerceIn(0f, h)),
             strokeWidth = strokeWidth,

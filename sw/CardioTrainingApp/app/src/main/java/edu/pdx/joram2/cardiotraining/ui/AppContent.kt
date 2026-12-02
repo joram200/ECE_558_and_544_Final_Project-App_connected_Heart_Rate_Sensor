@@ -12,9 +12,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import edu.pdx.joram2.cardiotraining.CardioTrainingApp
+import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
 import edu.pdx.joram2.cardiotraining.data.db.SpeedSampleEntity
-import edu.pdx.joram2.cardiotraining.data.AppScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ActiveScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.ArchiveScreen
 import edu.pdx.joram2.cardiotraining.ui.screen.HomeScreen
@@ -105,14 +105,21 @@ fun AppContent(viewModel: SessionViewModel, modifier: Modifier = Modifier) {
 
         // ── Archive ───────────────────────────────────────────
         composable("archive") {
-            val sessions by viewModel.filteredSessions.collectAsStateWithLifecycle()
-            val filter   by viewModel.archiveFilter.collectAsStateWithLifecycle()
+            val sessions            by viewModel.filteredSessions.collectAsStateWithLifecycle()
+            val filter              by viewModel.archiveFilter.collectAsStateWithLifecycle()
+            val selectedSessionId   by viewModel.archiveSessionId.collectAsStateWithLifecycle()
+            val archiveHrSamples    by viewModel.archiveHrSamples.collectAsStateWithLifecycle()
+            val archiveSpeedSamples by viewModel.archiveSpeedSamples.collectAsStateWithLifecycle()
 
             ArchiveScreen(
-                sessions       = sessions,
-                activeFilter   = filter,
-                onFilterChange = viewModel::onArchiveFilterChanged,
-                onBack         = { navController.popBackStack() }
+                sessions            = sessions,
+                activeFilter        = filter,
+                onFilterChange      = viewModel::onArchiveFilterChanged,
+                selectedSessionId   = selectedSessionId,
+                archiveHrSamples    = archiveHrSamples,
+                archiveSpeedSamples = archiveSpeedSamples,
+                onSessionSelected   = viewModel::onArchiveSessionSelected,
+                onBack              = { navController.popBackStack() }
             )
         }
 

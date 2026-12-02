@@ -22,5 +22,8 @@ data class SessionEntity(
     // Barometer-derived elevation totals (metres); 0.0 when no barometer or non-LISS session
     val elevationGainM: Double = 0.0,
     val elevationLossM: Double = 0.0,
+    // HR monitor target zone (bpm); 0 when no monitor was connected during the session
+    val hrTargetMin: Int = 0,
+    val hrTargetMax: Int = 0,
     val timestamp: Long = System.currentTimeMillis()
 )

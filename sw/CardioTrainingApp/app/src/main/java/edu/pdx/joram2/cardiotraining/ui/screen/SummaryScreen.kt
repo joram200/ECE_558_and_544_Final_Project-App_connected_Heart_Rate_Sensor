@@ -160,24 +160,43 @@ fun SummaryScreen(
             if (hrSamples.size >= 2) {
                 HorizontalDivider()
                 val hasTarget = state.hrTargetMin > 0 && state.hrTargetMax > 0
-                SessionLineGraph(
-                    title     = "Heart Rate",
-                    samples   = hrSamples.map { it.offsetMs.toFloat() to it.bpm.toFloat() },
-                    colorForY = { bpm ->
+                val isHii     = state.trainingType == TrainingType.HII
+                // For HII, pre-compute a per-interval color function keyed on offsetMs.
+                // For LISS, the lambda ignores x and uses the range-based HR check.
+                val hrColorFn: (Float, Float) -> Color = if (isHii && hasTarget) {
+                    buildHiiHrColorFn(
+                        hrSamples     = hrSamples,
+                        numIntervals  = state.totalIntervals,
+                        durationSetMs = state.durationSetMs,
+                        hrTargetMin   = state.hrTargetMin
+                    )
+                } else {
+                    { _, bpm ->
                         when {
-                            !hasTarget           -> ColorOnPace
+                            !hasTarget              -> ColorOnPace
                             bpm < state.hrTargetMin -> ColorTooSlow
                             bpm > state.hrTargetMax -> ColorTooFast
-                            else                 -> ColorOnPace
+                            else                    -> ColorOnPace
                         }
-                    },
-                    yUnit     = "bpm",
-                    legend    = if (hasTarget) listOf(
-                        "Too slow" to ColorTooSlow,
-                        "On target" to ColorOnPace,
-                        "Too fast" to ColorTooFast
-                    ) else emptyList(),
-                    modifier  = Modifier.fillMaxWidth()
+                    }
+                }
+                SessionLineGraph(
+                    title    = "Heart Rate",
+                    samples  = hrSamples.map { it.offsetMs.toFloat() to it.bpm.toFloat() },
+                    colorFor = hrColorFn,
+                    yUnit    = "bpm",
+                    legend   = if (hasTarget) {
+                        if (isHii) listOf(
+                            "Progressing"       to ColorOnPace,
+                            "Stagnated/Regressed" to ColorTooSlow,
+                            "Ceiling hit"       to ColorTooFast
+                        ) else listOf(
+                            "Too slow"  to ColorTooSlow,
+                            "On target" to ColorOnPace,
+                            "Too fast"  to ColorTooFast
+                        )
+                    } else emptyList(),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -190,11 +209,11 @@ fun SummaryScreen(
                     { v -> v } else { v -> (v * 0.44704f) }
 
                 SessionLineGraph(
-                    title     = "Speed",
-                    samples   = speedSamples.map { s ->
+                    title    = "Speed",
+                    samples  = speedSamples.map { s ->
                         s.offsetMs.toFloat() to toDisplay(s.speedMph.toFloat())
                     },
-                    colorForY = { v ->
+                    colorFor = { _, v ->
                         val mph = if (state.unitSystem == UnitSystem.IMPERIAL) v else (v / 0.44704f)
                         when {
                             mph < paceMin -> ColorTooSlow
@@ -202,13 +221,13 @@ fun SummaryScreen(
                             else          -> ColorOnPace
                         }
                     },
-                    yUnit     = speedUnit,
-                    legend    = listOf(
+                    yUnit    = speedUnit,
+                    legend   = listOf(
                         "Too slow" to ColorTooSlow,
                         "On pace"  to ColorOnPace,
                         "Too fast" to ColorTooFast
                     ),
-                    modifier  = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 // Terrain profile — only when barometer was active and there is
@@ -222,24 +241,24 @@ fun SummaryScreen(
                     val distUnit = if (state.unitSystem == UnitSystem.IMPERIAL) "mi" else "km"
 
                     SessionLineGraph(
-                        title     = "Elevation Profile (distance vs altitude Δ)",
-                        samples   = if (state.unitSystem == UnitSystem.IMPERIAL) terrainSamples
-                                    else terrainSamples.map { (d, a) -> (d * 1.60934f) to a },
-                        colorForY = { altM ->
+                        title    = "Elevation Profile (distance vs altitude Δ)",
+                        samples  = if (state.unitSystem == UnitSystem.IMPERIAL) terrainSamples
+                                   else terrainSamples.map { (d, a) -> (d * 1.60934f) to a },
+                        colorFor = { _, altM ->
                             when {
                                 altM >  1f -> ColorUphill
                                 altM < -1f -> ColorDown
                                 else       -> ColorLevel
                             }
                         },
-                        yUnit     = "m",
+                        yUnit    = "m",
                         yZeroLine = true,
-                        legend    = listOf(
+                        legend   = listOf(
                             "Uphill"   to ColorUphill,
                             "Level"    to ColorLevel,
                             "Downhill" to ColorDown
                         ),
-                        modifier  = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Text(
                         text  = "x-axis: distance ($distUnit)   y-axis: altitude from start (m)",
@@ -270,6 +289,59 @@ fun SummaryScreen(
             onClick  = onNewSession,
             modifier = Modifier.fillMaxWidth()
         ) { Text("New Session") }
+    }
+}
+
+/**
+ * Builds a (offsetMs: Float, bpm: Float) → Color function for HII HR graphs.
+ *
+ * Reconstructs each interval's [PaceStatus] using the same rules as
+ * [HighIntensityInterval.recordIntervalEnd] / [HighIntensityInterval.updatePaceStatus]:
+ *   - TOO_FAST  : end-of-interval BPM ≥ hrTargetMin on a non-final interval
+ *   - TOO_SLOW  : end-of-interval BPM ≤ previous interval's end BPM (stagnation / regression)
+ *   - ON_PACE   : otherwise (progressive overload without hitting the ceiling)
+ *
+ * Every sample in a given interval receives the colour of that interval's evaluation.
+ * Rest-phase samples inherit the colour of the preceding work interval.
+ */
+private fun buildHiiHrColorFn(
+    hrSamples     : List<edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity>,
+    numIntervals  : Int,
+    durationSetMs : Long,
+    hrTargetMin   : Int
+): (Float, Float) -> Color {
+    if (numIntervals <= 0 || hrSamples.isEmpty()) return { _, _ -> ColorOnPace }
+    val phaseDurationMs = durationSetMs / (numIntervals * 2)
+    if (phaseDurationMs <= 0) return { _, _ -> ColorOnPace }
+
+    // Last BPM sample inside each work phase
+    val endBpms = IntArray(numIntervals)
+    for (i in 0 until numIntervals) {
+        val workStart = i.toLong() * 2 * phaseDurationMs
+        val workEnd   = (i.toLong() * 2 + 1) * phaseDurationMs
+        endBpms[i] = hrSamples.lastOrNull { it.offsetMs in workStart until workEnd }?.bpm ?: 0
+    }
+
+    // Evaluate each interval
+    val colors = Array<Color>(numIntervals) { ColorOnPace }
+    var prevBpm = 0
+    for (i in 0 until numIntervals) {
+        val bpm    = endBpms[i]
+        val isLast = i == numIntervals - 1
+        colors[i] = when {
+            bpm == 0                      -> ColorOnPace   // no HR data this interval
+            !isLast && bpm >= hrTargetMin -> ColorTooFast  // ceiling hit early
+            prevBpm > 0 && bpm <= prevBpm -> ColorTooSlow  // stagnated or regressed
+            else                          -> ColorOnPace   // progressing
+        }
+        if (bpm > 0) prevBpm = bpm
+    }
+
+    val phaseDurationF = phaseDurationMs.toFloat()
+    return { offsetMs, _ ->
+        val phaseIdx    = (offsetMs / phaseDurationF).toInt().coerceIn(0, numIntervals * 2 - 1)
+        val intervalIdx = (phaseIdx / 2).coerceIn(0, numIntervals - 1)
+        colors[intervalIdx]
     }
 }
 

@@ -63,6 +63,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     // Session ID returned by Room after insert — drives reactive graph sample flows.
     private val _lastSessionId = MutableStateFlow(0)
 
+    // Archive: ID of the card currently expanded (0 = none); drives archive graph flows.
+    private val _archiveSessionId = MutableStateFlow(0)
+    val archiveSessionId: StateFlow<Int> = _archiveSessionId.asStateFlow()
+
     // HR samples buffered in memory during a session; batch-inserted after the
     // session row is committed so we have the correct sessionId foreign key.
     private val pendingHrSamples    = mutableListOf<Pair<Long, Int>>()      // (offsetMs, bpm)
@@ -79,6 +83,21 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val lastSessionSpeedSamples: StateFlow<List<SpeedSampleEntity>> = _lastSessionId
+        .flatMapLatest { id ->
+            if (id > 0) speedSampleRepository.getSamplesForSession(id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Archive graph sample flows — driven by _archiveSessionId toggle
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val archiveHrSamples: StateFlow<List<HrSampleEntity>> = _archiveSessionId
+        .flatMapLatest { id ->
+            if (id > 0) hrSampleRepository.getSamplesForSession(id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val archiveSpeedSamples: StateFlow<List<SpeedSampleEntity>> = _archiveSessionId
         .flatMapLatest { id ->
             if (id > 0) speedSampleRepository.getSamplesForSession(id) else flowOf(emptyList())
         }
@@ -176,6 +195,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun onArchiveFilterChanged(type: TrainingType?) {
         _archiveFilter.value = type
+    }
+
+    fun onArchiveSessionSelected(sessionId: Int) {
+        // Toggle: selecting an already-expanded card collapses it
+        _archiveSessionId.value = if (_archiveSessionId.value == sessionId) 0 else sessionId
     }
 
     fun onUnitSystemChanged(system: UnitSystem) {
@@ -292,7 +316,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 },
                 rackingWeightLbs   = if (session is Racking) session.weightLbs else 0.0,
                 elevationGainM     = _uiState.value.elevationGainM,
-                elevationLossM     = _uiState.value.elevationLossM
+                elevationLossM     = _uiState.value.elevationLossM,
+                hrTargetMin        = _uiState.value.hrTargetMin,
+                hrTargetMax        = _uiState.value.hrTargetMax
             )
         } else null
 
@@ -408,25 +434,38 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // MQTT BPM coroutine — HR-based pace status, alerts, and sample buffering
+        // MQTT BPM coroutine — HR-based pace status, alerts, and sample buffering.
+        // When the FPGA includes "paceStatus" in its biometrics payload, that value
+        // overrides the app-computed result (FPGA-override).  When absent (plain BPM
+        // or JSON without paceStatus), the app computes paceStatus itself.
         viewModelScope.launch {
             mqttRepository.liveBpm.collect { bpm ->
                 if (!mqttRepository.isConnected.value || bpm <= 0) return@collect
                 val session = activeSession ?: return@collect
 
+                // FPGA-override: use FPGA-computed paceStatus when provided
+                val fpgaStatus = mqttRepository.livePaceStatus.value
+
                 if (session is HighIntensityInterval) {
-                    // HII: call updatePaceStatus only during work phases so the live
-                    // display reflects the progression check; paceStatus is finalised
-                    // at interval end by recordIntervalEnd (called in the timer coroutine).
+                    // HII: only evaluate during work phases; paceStatus is finalised at
+                    // interval end by recordIntervalEnd (called in the timer coroutine).
                     if (!_uiState.value.isResting) {
-                        session.updatePaceStatus(bpm)
+                        if (fpgaStatus != null) {
+                            session.paceStatus = fpgaStatus
+                        } else {
+                            session.updatePaceStatus(bpm)
+                        }
                         _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
                     } else {
                         _uiState.update { it.copy(currentBpm = bpm) }
                     }
                 } else {
                     // LISS: per-tick HR range check with live alerts
-                    session.updatePaceStatus(bpm)
+                    if (fpgaStatus != null) {
+                        session.paceStatus = fpgaStatus
+                    } else {
+                        session.updatePaceStatus(bpm)
+                    }
                     val newStatus = session.paceStatus
                     if (newStatus != prevPaceStatus) {
                         prevPaceStatus = newStatus
