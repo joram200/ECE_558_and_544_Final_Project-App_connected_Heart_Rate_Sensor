@@ -157,8 +157,20 @@ Next steps. Write "None" for any that don't apply.
 - ai used to make a test for microblaze software, this push values to axi_spi at `0x44A1_0000`, this outputs to a pmod that the peripheral esp32 listen in on and pubhlish to mqtt.
   - issue with sck pin, ai generated ai_gpio_spi_test.c to count gpio edges and verify pin issues. 
 - Full loop confirmed to work with spi test application on mb `ai_mb_spi_test.c`: fpga -spi-> esp32-s3 -topic/cmd-> mqtt broker -topic/cmd-> esp32-s3 -i2c-> oled
-  - config SPI length 8 , mode 2, 
+  - config SPI length 8 , mode 2, **NOTE: temporary fpga sends 16 bits but esp accept first 8 bits and drops the rest this is intentional for testing as we are waiting to see what fpga side actually builds and match that later on esp**
   
+### Session 2-DEC-2026:
+- Attempted to flash esp32-pmod success, on runtime triggered brownout detector. Claude explains this was a power supply issue, tried to add a capacitor across vcc and ground, did not work
+  - connected strait to fpga powered by host computer motherboard, enough power was supplied. and run was ok, mqtt connect was good. 
+  - battery power was likely too volatile or low to supply enough current for wifi calibration
+- Isolated wireless loop work as expected:
+  - fpga -spi-> ESP32-PMOD -mqtt-pub-> hiveMQ Broker -mqtt-sub-> ESP32-s3 -i2c-> oled display
+  - test heartrate increment was observed on heart rate display while no wires between fpga and oled display
+  - pausing debug on fpga correctly stops the mqtt sending and no more increment observed on oled
+- Next step (optional)is to port this to esp32-c3 (smaller board) and connect max30102 heartbeat sensor
+  - pull up resistor removed and i2c still works fine, (esp internal pullup used, slower i2c communication is ok)
+- next step (required) is to test Matt's program do full loop of sensor -> ad1 -> fpga then the rest of the loop
+- created bash script to flash current working firmware.bin to esp32 with esptool for easy team flashing w/o having to setup platform io or full esptool
 
 ## 9. Next Steps
 
