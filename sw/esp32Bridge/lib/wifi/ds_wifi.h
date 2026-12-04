@@ -2,44 +2,52 @@
  * @file    ds_wifi.h
  * @brief   Public interface of the Wi-Fi station module.
  *
- * @author Nhat Nguyen
+ * Connects the ESP32 as a station to one of the networks listed in the embedded
+ * network_config.json:
+ * @code{.json}
+ * { "networks": [ { "ssid": "name", "password": "secret" } ] }
+ * @endcode
+ *
+ * @author Nhat Nguyen & Claude
  */
 
 #ifndef DS_WIFI_H
 #define DS_WIFI_H
+
 #include "esp_err.h"
+
+/** @brief Size of ::ip_buffer: longest dotted-decimal IPv4 address plus terminator. */
+#define DS_WIFI_IP_STR_LEN  16
+
 /**
- * @brief Blob to Initialize, connect, and authenticate to wifi on ESP32
- *      - initialize NVS
- *      - initialize TCP/IP stack
- *      - initialize background event loop
- *      - initialize wifi hardware
- *      - configure and start wifi STA mode with espidf default configs
- *      - authenticate with WPA2_PSK
- *      - non-blocking wait to
+ * @brief  IPv4 address of the station as a dotted-decimal string.
  *
+ * Written each time an IP address is obtained. Valid once ds_wifi_init() has returned
+ * ESP_OK. It is not cleared if the connection drops. Treat as read-only.
+ */
+extern char ip_buffer[DS_WIFI_IP_STR_LEN];
+
+/**
+ * @brief  Initialises Wi-Fi and blocks until connected to a configured network.
  *
- * @param[in]       ssid        string for ssid
- * @param[in]       password    string for password
+ * - Initialises NVS, the TCP/IP stack, the default event loop and the Wi-Fi driver
+ * - Starts Wi-Fi in station mode
+ * - Tries each network in network_config.json in order (WPA2-PSK minimum)
+ * - Repeats the list until one provides an IP address
+ *
+ * If the connection later drops, the same network is retried automatically.
+ *
+ * @note     Call once. It creates the default event loop and station interface.
+ * @warning  Does not return while no listed network is reachable, or if
+ *           network_config.json is invalid.
  *
  * @return
- *  - aborts on error check loge
- *  - no return
- *  - on success prints out IP address granted by router DCHP to LOGI
- */
-
-void wifi_get_ip(const char *ssid, const char *password);
-/**
- * @brief  Connects to Wi-Fi using the ssid and password in the embedded network_config.json.
+ *  - ESP_OK once connected
+ *  - ESP_ERR_NO_MEM if the event group cannot be created
+ *  - Other error codes if setting the mode or starting Wi-Fi fails
  *
- * Blocks until an IP address has been obtained (see wifi_get_ip()).
- *
- * @return ESP_OK on success, ESP_FAIL if the configuration is invalid.
+ * Failures in the other setup steps abort the program.
  */
-esp_err_t wifi_connect_from_config(void);
+esp_err_t ds_wifi_init(void);
 
-/** @brief IPv4 address of the station as a dotted-decimal string, valid after the connection is up. */
-extern char ip_buffer[16];
-
-
-#endif
+#endif /* DS_WIFI_H */

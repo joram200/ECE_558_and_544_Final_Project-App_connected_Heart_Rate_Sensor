@@ -2,6 +2,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_err.h"
+#include "esp_check.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 
@@ -270,6 +271,8 @@ esp_err_t ssd1306_init(void)
     const gpio_port_t scl_io = (cfg.scl_io)? cfg.scl_io : SSD1306_DEFAULT_SCL_IO;
     const gpio_port_t sda_io = (cfg.sda_io)? cfg.scl_io : SSD1306_DEFAULT_SDA_IO;
 
+    
+
 
     i2c_clock_rate  = (i2c_clock_rate < SSD1306_CLK_MIN || 
                     i2c_clock_rate > SSD1306_CLK_MAX)? 
@@ -294,13 +297,16 @@ esp_err_t ssd1306_init(void)
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus_handle, &dev_cfg, &dev_handle));
     //store register address in buffer
     //reg = regaddr_in_device; 
-    ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, init_cmds, sizeof(init_cmds), -1));
-    ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, reset_addr, sizeof(reset_addr), -1));
+    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, init_cmds, sizeof(init_cmds), 100),
+        TAG, "init failed");
+    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, reset_addr, sizeof(reset_addr), 100),
+        TAG, "reset failed");
     
     mem_stream[0] = SSD1306_MODE_MEM; // sets up to send display
 
     ssd1306_print("esp32s3 to ssd1306 (i2c @ 400 kHz) -- Adafruit GFX font library");
-    ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, mem_stream, sizeof(mem_stream), -1));
+    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, mem_stream, sizeof(mem_stream), 100),
+        TAG,"first message not sent");
     
     
     ssd1306_create_tasks();

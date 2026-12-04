@@ -5,7 +5,6 @@
 #include "ds_config.h"
 #include "esp_log.h"
 
-#define SPI_PERIPHERAL_USED  SPI3_HOST
 #define TASK_SPI_PRIORITY    5
 #define SPI_TRANS_LENGTH 8
 

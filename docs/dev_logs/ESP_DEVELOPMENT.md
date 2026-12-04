@@ -172,6 +172,12 @@ Next steps. Write "None" for any that don't apply.
 - next step (required) is to test Matt's program do full loop of sensor -> ad1 -> fpga then the rest of the loop
 - created bash script to flash current working firmware.bin to esp32 with esptool for easy team flashing w/o having to setup platform io or full esptool
 
+### session 2-DEC-2026:
+- wifi driver was rewritten with claude to allow for reconnection and tries multiple wifi. todo: go to a park away from home wifi and test mobile wifi
+- platformio.ini was modified and ds_config.h was modified to support multiple boards building
+- hardware soldering and porting to ESP32-c3 supermini is successful
+  - claude suggested to lower wifi gain on c3 board since too much power draw may trigger issues.
+- isolated wifi test success: fpga->pmod-esp32 (home wifi) communicates to eps32-c3->oled (mobile hotspot) 
 ## 9. Next Steps
 
 - [ ] 
