@@ -435,37 +435,25 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
 
         // MQTT BPM coroutine — HR-based pace status, alerts, and sample buffering.
-        // When the FPGA includes "paceStatus" in its biometrics payload, that value
-        // overrides the app-computed result (FPGA-override).  When absent (plain BPM
-        // or JSON without paceStatus), the app computes paceStatus itself.
+        // The monitor supplies only BPM; pace status is always computed here by the app
+        // using TrainingSession.updatePaceStatus(), the same path used in standalone mode.
         viewModelScope.launch {
             mqttRepository.liveBpm.collect { bpm ->
                 if (!mqttRepository.isConnected.value || bpm <= 0) return@collect
                 val session = activeSession ?: return@collect
 
-                // FPGA-override: use FPGA-computed paceStatus when provided
-                val fpgaStatus = mqttRepository.livePaceStatus.value
-
                 if (session is HighIntensityInterval) {
                     // HII: only evaluate during work phases; paceStatus is finalised at
                     // interval end by recordIntervalEnd (called in the timer coroutine).
                     if (!_uiState.value.isResting) {
-                        if (fpgaStatus != null) {
-                            session.paceStatus = fpgaStatus
-                        } else {
-                            session.updatePaceStatus(bpm)
-                        }
+                        session.updatePaceStatus(bpm)
                         _uiState.update { it.copy(currentBpm = bpm, paceStatus = session.paceStatus) }
                     } else {
                         _uiState.update { it.copy(currentBpm = bpm) }
                     }
                 } else {
                     // LISS: per-tick HR range check with live alerts
-                    if (fpgaStatus != null) {
-                        session.paceStatus = fpgaStatus
-                    } else {
-                        session.updatePaceStatus(bpm)
-                    }
+                    session.updatePaceStatus(bpm)
                     val newStatus = session.paceStatus
                     if (newStatus != prevPaceStatus) {
                         prevPaceStatus = newStatus

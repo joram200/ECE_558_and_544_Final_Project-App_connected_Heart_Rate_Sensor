@@ -20,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 
 @Composable
 fun HomeScreen(
-    onSessionsClick: () -> Unit,
-    onArchiveClick : () -> Unit,
-    onSettingsClick: () -> Unit
+    onSessionsClick     : () -> Unit,
+    onArchiveClick      : () -> Unit,
+    onSettingsClick     : () -> Unit,
+    onDebugConsoleClick : (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -42,6 +44,7 @@ fun HomeScreen(
                 text  = "Cardio Training",
                 style = MaterialTheme.typography.headlineMedium
             )
+            DebugConsoleIconButton(onClick = onDebugConsoleClick)
             IconButton(onClick = onSettingsClick) {
                 Icon(
                     imageVector        = Icons.Default.Settings,

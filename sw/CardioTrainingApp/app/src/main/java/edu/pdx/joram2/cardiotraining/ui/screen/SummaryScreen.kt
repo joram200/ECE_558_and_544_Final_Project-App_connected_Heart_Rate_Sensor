@@ -29,6 +29,7 @@ import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.UnitSystem
 import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
 import edu.pdx.joram2.cardiotraining.data.db.SpeedSampleEntity
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 import edu.pdx.joram2.cardiotraining.ui.util.SessionLineGraph
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionSubtitleFromState
 import edu.pdx.joram2.cardiotraining.ui.util.buildSessionTitleFromState
@@ -47,11 +48,12 @@ private val ColorDown    = Color(0xFF6A1B9A)   // deep purple
 
 @Composable
 fun SummaryScreen(
-    state        : SessionUiState,
-    hrSamples    : List<HrSampleEntity>,
-    speedSamples : List<SpeedSampleEntity>,
-    onNewSession : () -> Unit,
-    onBack       : () -> Unit
+    state               : SessionUiState,
+    hrSamples           : List<HrSampleEntity>,
+    speedSamples        : List<SpeedSampleEntity>,
+    onNewSession        : () -> Unit,
+    onDebugConsoleClick : (() -> Unit)? = null,
+    onBack              : () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -77,9 +79,11 @@ fun SummaryScreen(
                     )
                 }
                 Text(
-                    text  = "${buildSessionTitleFromState(state)} Completed!",
-                    style = MaterialTheme.typography.headlineMedium
+                    text     = "${buildSessionTitleFromState(state)} Completed!",
+                    style    = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f)
                 )
+                DebugConsoleIconButton(onClick = onDebugConsoleClick)
             }
             Text(
                 text  = buildSessionSubtitleFromState(state),

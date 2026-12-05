@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.rememberNavController
 import edu.pdx.joram2.cardiotraining.ui.AppContent
 import edu.pdx.joram2.cardiotraining.ui.theme.CardioTrainingAppTheme
 import edu.pdx.joram2.cardiotraining.ui.viewmodel.SessionViewModel
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
                 val viewModel: SessionViewModel = viewModel(
                     factory = SessionViewModel.factory(app)
                 )
+
+                val navController = rememberNavController()
 
                 val permissionsToRequest = buildList {
                     add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -48,8 +51,9 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     AppContent(
-                        viewModel = viewModel,
-                        modifier  = Modifier.padding(innerPadding)
+                        viewModel     = viewModel,
+                        navController = navController,
+                        modifier      = Modifier.padding(innerPadding)
                     )
                 }
             }
