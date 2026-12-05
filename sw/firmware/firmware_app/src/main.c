@@ -306,6 +306,7 @@ int main(void)
                 xil_printf("ESP32 SPI transfer failed: %d\r\n", status);
                 return status;
             }
+            //BPM = frequency in Hz × 60
             xil_printf("BPM: %d\r\n", (int)pulse.bpm);
         }
 
