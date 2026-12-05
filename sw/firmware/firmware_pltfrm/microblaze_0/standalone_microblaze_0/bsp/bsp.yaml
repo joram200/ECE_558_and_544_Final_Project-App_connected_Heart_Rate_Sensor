@@ -156,35 +156,86 @@ drv_info:
     driver: spi
     ip_name: axi_quad_spi
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/spi_v4_14
+    examples:
+      xspi_polled_example.c: []
+      xspi_slave_polled_example.c: []
+      xspi_low_level_example.c: []
+      xspi_winbond_flash_xip_example.c: []
+      xspi_selftest_example.c: []
+      xspi_stm_flash_example.c: []
+      xspi_intr_example.c: []
+      xspi_atmel_flash_example.c: []
+      xspi_eeprom_example.c: []
+      xspi_intel_flash_example.c: []
+      xspi_winbond_flash_quad_example.c: []
+      xspi_numonyx_flash_quad_example.c: []
+      xspi_slave_intr_example.c: []
   axi_quad_spi_1:
     driver: spi
     ip_name: axi_quad_spi
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/spi_v4_14
+    examples:
+      xspi_polled_example.c: []
+      xspi_slave_polled_example.c: []
+      xspi_low_level_example.c: []
+      xspi_winbond_flash_xip_example.c: []
+      xspi_selftest_example.c: []
+      xspi_stm_flash_example.c: []
   axi_timer_0:
     driver: tmrctr
     ip_name: axi_timer
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/tmrctr_v4_13
+    examples:
+      xtmrctr_selftest_example.c: []
+      xtmrctr_polled_example.c: []
+      xtmrctr_low_level_example.c: []
+      xtmrctr_intr_example.c: []
+      xtmrctr_fast_intr_example.c: []
+      xtmrctr_intr_64bit_example.c: []
+      xtmrctr_pwm_example.c: []
   axi_timer_1:
     driver: tmrctr
     ip_name: axi_timer
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/tmrctr_v4_13
+    examples:
+      xtmrctr_selftest_example.c: []
+      xtmrctr_polled_example.c: []
+      xtmrctr_low_level_example.c: []
+      xtmrctr_intr_example.c: []
+      xtmrctr_fast_intr_example.c: []
+      xtmrctr_intr_64bit_example.c: []
+      xtmrctr_pwm_example.c: []
   axi_uartlite_0:
     driver: uartlite
     ip_name: axi_uartlite
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/uartlite_v3_11
+    examples:
+      xuartlite_low_level_example.c: []
+      xuartlite_polled_example.c: []
+      xuartlite_selftest_example.c: []
   axlite2wbsp_0: None
   mdm_1:
     driver: uartlite
     ip_name: mdm
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/uartlite_v3_11
+    examples:
+      xuartlite_low_level_example.c: []
+      xuartlite_polled_example.c: []
+      xuartlite_selftest_example.c: []
   microblaze_0_axi_intc:
     driver: intc
     ip_name: axi_intc
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/intc_v3_20
+    examples:
+      xintc_example.c: []
+      xintc_low_level_example.c: []
+      xintc_tapp_example.c: []
   microblaze_0_local_memory_dlmb_bram_if_cntlr:
     driver: bram
     ip_name: lmb_bram_if_cntlr
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/XilinxProcessorIPLib/drivers/bram_v4_12
+    examples:
+      xbram_example.c: []
 lib_info:
   xiltimer:
     path: /tools/Xilinx/2025.1/2025.1/Vitis/data/embeddedsw/lib/sw_services/xiltimer_v2_2

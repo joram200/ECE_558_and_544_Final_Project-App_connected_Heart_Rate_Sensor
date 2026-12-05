@@ -1,45 +1,45 @@
 {
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "type": "tcf-debug",
-      "request": "launch",
-      "name": "firmware_app_app_hw_1",
-      "debugType": "baremetal-fpga",
-      "attachToRunningTargetOptions": {
-        "targetSetupMode": "standalone",
-        "executeScript": true,
-        "scriptPath": ""
-      },
-      "autoAttachProcessChildren": false,
-      "target": {
-        "targetConnectionId": "Local",
-        "peersIniPath": "../../_ide/.peers.ini",
-        "context": "fpga"
-      },
-      "pathMap": [],
-      "targetSetup": {
-        "resetSystem": true,
-        "programDevice": true,
-        "partialBitstream": false,
-        "skipRevisionCheck": false,
-        "device": {
-          "plDevice": "Auto Detect",
-          "psDevice": "Auto Detect"
-        },
-        "bitstreamFile": "${workspaceFolder}/firmware_app/_ide/bitstream/mbc_wb_nexys4DDR.bit",
-        "downloadElf": [
-          {
-            "core": "microblaze_0",
-            "resetProcessor": true,
-            "elfFile": "${workspaceFolder}/firmware_app/build/firmware_app.elf",
-            "stopAtEntry": false,
-            "isSelfRelocatingApp": false,
-            "relativeAddress": ""
-          }
-        ]
-      },
-      "internalConsoleOptions": "openOnSessionStart"
-    }
-  ]
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"type": "tcf-debug",
+			"request": "launch",
+			"name": "firmware_app_app_hw_1",
+			"debugType": "baremetal-fpga",
+			"attachToRunningTargetOptions": {
+				"targetSetupMode": "standalone",
+				"executeScript": true,
+				"scriptPath": ""
+			},
+			"autoAttachProcessChildren": false,
+			"target": {
+				"targetConnectionId": "Local",
+				"peersIniPath": "../../_ide/.peers.ini",
+				"context": "fpga"
+			},
+			"pathMap": [],
+			"targetSetup": {
+				"resetSystem": true,
+				"programDevice": true,
+				"partialBitstream": false,
+				"skipRevisionCheck": false,
+				"device": {
+					"plDevice": "Auto Detect",
+					"psDevice": "Auto Detect"
+				},
+				"bitstreamFile": "/home/matthew/ECE_558_and_544_Final_Project-App_connected_Heart_Rate_Sensor/hw/final_project/final_project.runs/impl_1/mbc_wb_nexys4DDR.bit",
+				"downloadElf": [
+					{
+						"core": "microblaze_0",
+						"resetProcessor": true,
+						"elfFile": "${workspaceFolder}/firmware_app/build/firmware_app.elf",
+						"stopAtEntry": false,
+						"isSelfRelocatingApp": false,
+						"relativeAddress": ""
+					}
+				]
+			},
+			"internalConsoleOptions": "openOnSessionStart"
+		}
+	]
 }
