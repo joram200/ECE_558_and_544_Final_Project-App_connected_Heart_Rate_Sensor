@@ -16,12 +16,14 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class SettingsRepository(private val context: Context) {
 
     companion object {
-        val KEY_MONITOR_ENABLED = booleanPreferencesKey("monitor_enabled")
-        val KEY_BROKER_HOST     = stringPreferencesKey("broker_host")
-        val KEY_BROKER_PORT     = intPreferencesKey("broker_port")
-        val KEY_DATE_OF_BIRTH   = stringPreferencesKey("date_of_birth")
+        val KEY_MONITOR_ENABLED        = booleanPreferencesKey("monitor_enabled")
+        val KEY_BROKER_HOST            = stringPreferencesKey("broker_host")
+        val KEY_BROKER_PORT            = intPreferencesKey("broker_port")
+        val KEY_DATE_OF_BIRTH          = stringPreferencesKey("date_of_birth")
+        val KEY_DEBUG_CONSOLE_ENABLED  = booleanPreferencesKey("debug_console_enabled")
+        val KEY_DEBUG_SAVE_LOG         = booleanPreferencesKey("debug_save_log")
 
-        const val DEFAULT_BROKER_HOST   = "192.168.1.100"
+        const val DEFAULT_BROKER_HOST   = "broker.hivemq.com"
         const val DEFAULT_BROKER_PORT   = 1883
         const val DEFAULT_DATE_OF_BIRTH = "1995-01-01"   // ISO-8601 (YYYY-MM-DD)
     }
@@ -38,6 +40,12 @@ class SettingsRepository(private val context: Context) {
     val dateOfBirth: Flow<String> = context.dataStore.data
         .map { it[KEY_DATE_OF_BIRTH] ?: DEFAULT_DATE_OF_BIRTH }
 
+    val debugConsoleEnabled: Flow<Boolean> = context.dataStore.data
+        .map { it[KEY_DEBUG_CONSOLE_ENABLED] ?: false }
+
+    val debugSaveLog: Flow<Boolean> = context.dataStore.data
+        .map { it[KEY_DEBUG_SAVE_LOG] ?: false }
+
     suspend fun setMonitorEnabled(enabled: Boolean) {
         context.dataStore.edit { it[KEY_MONITOR_ENABLED] = enabled }
     }
@@ -52,5 +60,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDateOfBirth(dob: String) {
         context.dataStore.edit { it[KEY_DATE_OF_BIRTH] = dob }
+    }
+
+    suspend fun setDebugConsoleEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_DEBUG_CONSOLE_ENABLED] = enabled }
+    }
+
+    suspend fun setDebugSaveLog(save: Boolean) {
+        context.dataStore.edit { it[KEY_DEBUG_SAVE_LOG] = save }
     }
 }

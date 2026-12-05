@@ -39,6 +39,7 @@ import edu.pdx.joram2.cardiotraining.data.LissType
 import edu.pdx.joram2.cardiotraining.data.SetupUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.UnitSystem
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 import edu.pdx.joram2.cardiotraining.ui.util.formatPaceInput
 import edu.pdx.joram2.cardiotraining.ui.util.formatWeightInput
 import edu.pdx.joram2.cardiotraining.ui.util.parsePaceInput
@@ -56,6 +57,7 @@ fun SetupScreen(
     onUnitSystemChange   : (UnitSystem)   -> Unit,
     onRackingWeightChange: (Double)       -> Unit,
     onStart              : ()             -> Unit,
+    onDebugConsoleClick  : (() -> Unit)?  = null,
     onBack               : ()             -> Unit
 ) {
     // Local string state for duration — allows the user to clear the field entirely
@@ -101,9 +103,11 @@ fun SetupScreen(
                 )
             }
             Text(
-                text  = "New Session",
-                style = MaterialTheme.typography.headlineMedium
+                text     = "New Session",
+                style    = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f)
             )
+            DebugConsoleIconButton(onClick = onDebugConsoleClick)
         }
 
         // ── Training type ─────────────────────────────────────

@@ -917,3 +917,152 @@ changes to the Android app.
 | `ui/util/SessionLineGraph.kt` | `colorForY: (Float) → Color` → `colorFor: (Float, Float) → Color`; passes `x1` to `colorFor` in `drawGraph` |
 | `ui/screen/SummaryScreen.kt` | `buildHiiHrColorFn`; three-state HII HR graph; `colorFor` call sites updated |
 | `ui/screen/ArchiveScreen.kt` | Expandable `ArchiveCard` with elevation, HR zone, HR graph, Speed graph, Terrain profile; `buildHiiHrColorFn`; `colorFor` call sites updated |
+
+---
+
+## Milestone 10 — Standalone Testing, Debug Console & Architecture Decisions
+
+**Date:** 2026-12-04
+
+### Overview
+
+Milestone 10 marks the beginning of standalone app testing on a physical device (SM-A135U, Android 12). The main deliverables this milestone are:
+
+1. A **Debug Console** feature for in-app MQTT and logcat visibility during testing.
+2. **Universal navigation** to the Debug Console from every screen via a dedicated icon button.
+3. A key **architecture decision** to move pace status determination fully to the app side.
+4. A **broker URL correction** to match the ESP32 bridge's configured public broker.
+
+Formal end-to-end integration testing (monitor ↔ app) has not yet been conducted and will be documented in future additions to this milestone entry.
+
+---
+
+### Feature: Debug Console
+
+A development-only console that surfaces MQTT and logcat activity without requiring a laptop or USB connection during field testing.
+
+#### Motivation
+
+During initial device testing it became impractical to keep a laptop attached while moving around with the device. A built-in console allows the app's internal communication to be observed directly on the phone screen.
+
+#### Behaviour
+
+When enabled in **Settings → Development Options**:
+
+- Captures `logcat` warning and error output for the app's own process via `Runtime.exec(["logcat", "-v", "brief", "*:W"])`. Android 4.1+ automatically scopes logcat to the calling app's UID without root.
+- Receives MQTT pub/receive events injected by `MqttRepository` via an `onConsoleLog` callback, appending them to the same in-memory ring buffer (capped at 200 entries).
+- When **Save last session log** is also enabled, each entry is appended in real-time to `files/debug_log_current.txt` in internal storage. On the next app launch, this file is archived to `debug_log_last.txt` and loaded into the UI's "Last Session Log" section. The file can be pulled via ADB:  
+  `adb pull /data/data/edu.pdx.joram2.cardiotraining/files/debug_log_last.txt`
+
+#### New files
+
+| File | Purpose |
+|---|---|
+| `data/ConsoleLogEntry.kt` | Data class: `timestamp`, `message`, `type` (ERROR / WARNING / MQTT_PUB / MQTT_RCV / INFO) |
+| `data/DebugConsoleRepository.kt` | Application-scoped; manages logcat capture coroutine, `entries` ring buffer, and file persistence |
+| `ui/viewmodel/DebugConsoleViewModel.kt` | Exposes `entries`, `savedLogText`, `isMonitorConnected` as `StateFlow` to the UI |
+| `ui/screen/DebugConsoleScreen.kt` | Full-screen console: MQTT topics table, live log (LazyColumn, auto-scroll), last session log section |
+
+#### Modified files
+
+| File | Change |
+|---|---|
+| `data/MqttRepository.kt` | Added `onConsoleLog: ((ConsoleLogEntry) -> Unit)?` callback; fires `MQTT_PUB` on `publishSessionConfig` and `MQTT_RCV` on each received biometrics payload |
+| `data/SettingsRepository.kt` | Added `KEY_DEBUG_CONSOLE_ENABLED`, `KEY_DEBUG_SAVE_LOG`, corresponding `Flow` accessors and `suspend` setters |
+| `data/SettingsUiState.kt` | Added `debugConsoleEnabled` and `debugSaveLog` fields |
+| `ui/viewmodel/SettingsViewModel.kt` | Nested `combine` for 6 flows (Kotlin `combine` supports ≤5 parameters; outer combine pairs base 4-flow state with a 2-flow debug state pair); added `onDebugConsoleEnabledChanged`, `onDebugSaveLogChanged` |
+| `CardioTrainingApp.kt` | Instantiates `DebugConsoleRepository`; wires `MqttRepository.onConsoleLog` post-construction via `.also {}` to avoid a constructor dependency cycle |
+
+---
+
+### Feature: Settings Screen Reorganisation
+
+The Settings screen was restructured into labelled sections for clarity:
+
+- **Profile** — Date of birth (used to compute max HR for zone calculation).
+- **Biometric Monitor** — Monitor enabled toggle + MQTT broker host and port.
+- **Development Options** — Debug Console toggle; "Save last session log" checkbox (disabled and greyed when console is off); "View Debug Console" shortcut button (shown only when console enabled).
+
+---
+
+### Feature: Universal Debug Console Navigation
+
+A dedicated icon button (`ic_debug_console` vector drawable, converted from SVG at svgrepo.com/show/361113) is placed in the top-right corner of every screen's header:
+
+- **Home screen**: appears to the left of the existing ⚙ Settings gear icon.
+- **All other screens** (Setup, Active, Summary, Archive, Settings): appears at the right end of the back-arrow header row.
+- The icon is hidden (button lambda is `null`) when Debug Console is disabled in Settings.
+- The `DebugConsoleScreen` itself does not carry the icon.
+
+The `NavHostController` was hoisted from `AppContent` up to `MainActivity` so the debug console route (`debug_console`) can be reached from any navigation destination. `AppContent` now accepts `NavHostController` as a parameter.
+
+---
+
+### Architecture Decision: Pace Status Determination Moved to App
+
+**Decision (confirmed with professors and teammates):** The biometric monitor is responsible only for sampling heart rate and publishing BPM values over MQTT. Pace status (TOO_SLOW / ON_PACE / TOO_FAST) is computed entirely by the Android app.
+
+**Previous design:** The FPGA was planned to optionally include a `"paceStatus"` field in the `cardio/biometrics` JSON payload, overriding the app's own computation (the "FPGA-override" path introduced in Milestone 9).
+
+**Rationale:**
+- Keeps the monitor firmware focused on a single responsibility: reliable HR sampling.
+- Avoids duplicating training-zone logic (target BPM ranges, HIIT interval progression) across two codebases.
+- Simplifies the MQTT protocol — the monitor's only outbound message is `{"bpm": N}` (or a plain integer).
+- The app already has correct, tested pace-status logic used in standalone (GPS-only) mode; reusing it for the monitor path ensures consistent behaviour.
+
+**Changes:**
+
+| File | Change |
+|---|---|
+| `data/MqttRepository.kt` | Removed `livePaceStatus: MutableStateFlow<PaceStatus?>` field; removed paceStatus parsing from `parsePayload()`; simplified to accept `"N"` or `{"bpm": N}` only; updated class-level and method KDoc |
+| `ui/viewmodel/SessionViewModel.kt` | Removed FPGA-override branch (`val fpgaStatus = mqttRepository.livePaceStatus.value` and surrounding `if/else`); MQTT BPM coroutine now unconditionally calls `session.updatePaceStatus(bpm)` for both LISS and HII training types |
+
+The session-config payload published to `cardio/session` at session start is unchanged — the monitor still receives `hrTargetMin`, `hrTargetMax`, `type`, `subType`, `durationMs`, and `numIntervals` (HII only) so it can know when a session is active and what parameters are in use.
+
+---
+
+### Fix: Default MQTT Broker Host
+
+The app's hardcoded default broker host was `192.168.1.100` (a local IP placeholder). It has been corrected to `broker.hivemq.com` to match the public HiveMQ broker configured in `sw/esp32Bridge/src/network_config.json`. Port remains `1883`.
+
+> Note: DataStore persists a user-entered broker host across installs. Existing installs with the old IP will keep it until manually updated in Settings → Biometric Monitor.
+
+---
+
+### Testing Status
+
+Initial app installation to SM-A135U (Android 12) was completed via USB ADB (`adb install -r`). The app launches, navigates between screens, and stores/retrieves sessions from the Room database.
+
+**Not yet tested:**
+- End-to-end MQTT communication with the ESP32 bridge and FPGA monitor hardware.
+- Debug Console live log and save-to-file behaviour under real MQTT traffic.
+- HR-based pace status accuracy with live sensor data.
+- HIIT interval progression coloring with real HR samples.
+
+Future additions to this milestone entry will document integration test results as hardware testing progresses.
+
+---
+
+### Files Changed This Milestone
+
+| File | Change |
+|---|---|
+| `data/ConsoleLogEntry.kt` | NEW — console entry data class |
+| `data/DebugConsoleRepository.kt` | NEW — logcat capture, ring buffer, file persistence |
+| `data/MqttRepository.kt` | Debug console callback; paceStatus removed; broker default corrected |
+| `data/SettingsRepository.kt` | Debug console + save log keys and flows; broker default corrected |
+| `data/SettingsUiState.kt` | `debugConsoleEnabled`, `debugSaveLog` fields |
+| `ui/viewmodel/DebugConsoleViewModel.kt` | NEW — exposes console state to UI |
+| `ui/viewmodel/SettingsViewModel.kt` | Nested combine for 6 flows; debug console callbacks |
+| `ui/screen/DebugConsoleScreen.kt` | NEW — console UI |
+| `ui/screen/SettingsScreen.kt` | Reorganised into Profile / Biometric Monitor / Development Options sections |
+| `ui/screen/HomeScreen.kt` | Debug console icon button added |
+| `ui/screen/ActiveScreen.kt` | Header Row added; debug console icon button |
+| `ui/screen/SetupScreen.kt` | Debug console icon button added |
+| `ui/screen/SummaryScreen.kt` | Debug console icon button added |
+| `ui/screen/ArchiveScreen.kt` | Debug console icon button added |
+| `ui/util/DebugConsoleIconButton.kt` | NEW — reusable icon button composable |
+| `ui/AppContent.kt` | Accepts `NavHostController` param; `debug_console` route; per-route debug icon wiring; Settings callbacks updated |
+| `MainActivity.kt` | `NavHostController` hoisted; passed to `AppContent` |
+| `ui/viewmodel/SessionViewModel.kt` | FPGA-override removed; unconditional `updatePaceStatus(bpm)` |
+| `res/drawable/ic_debug_console.xml` | NEW — vector drawable converted from SVG |

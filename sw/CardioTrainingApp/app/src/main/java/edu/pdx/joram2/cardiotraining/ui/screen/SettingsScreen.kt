@@ -12,13 +12,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,18 +38,20 @@ import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(
-    state                  : SettingsUiState,
-    onMonitorEnabledChanged: (Boolean) -> Unit,
-    onBrokerHostChanged    : (String)  -> Unit,
-    onBrokerPortChanged    : (Int)     -> Unit,
-    onDateOfBirthChanged   : (String)  -> Unit,
-    onBack                 : ()        -> Unit
+    state                        : SettingsUiState,
+    onMonitorEnabledChanged      : (Boolean) -> Unit,
+    onBrokerHostChanged          : (String)  -> Unit,
+    onBrokerPortChanged          : (Int)     -> Unit,
+    onDateOfBirthChanged         : (String)  -> Unit,
+    onDebugConsoleEnabledChanged : (Boolean) -> Unit,
+    onDebugSaveLogChanged        : (Boolean) -> Unit,
+    onViewDebugConsole           : ()        -> Unit,
+    onBack                       : ()        -> Unit
 ) {
     // Local text state — committed to DataStore on focus loss only.
-    // Keyed on the persisted value so they reset if settings change externally.
-    var hostText by remember(state.brokerHost)   { mutableStateOf(state.brokerHost) }
-    var portText by remember(state.brokerPort)   { mutableStateOf(state.brokerPort.toString()) }
-    var dobText  by remember(state.dateOfBirth)  { mutableStateOf(state.dateOfBirth) }
+    var hostText by remember(state.brokerHost)  { mutableStateOf(state.brokerHost) }
+    var portText by remember(state.brokerPort)  { mutableStateOf(state.brokerPort.toString()) }
+    var dobText  by remember(state.dateOfBirth) { mutableStateOf(state.dateOfBirth) }
 
     Column(
         modifier            = Modifier
@@ -66,16 +72,18 @@ fun SettingsScreen(
                 )
             }
             Text(
-                text  = "Settings",
-                style = MaterialTheme.typography.headlineMedium
+                text     = "Settings",
+                style    = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f)
+            )
+            DebugConsoleIconButton(
+                onClick = if (state.debugConsoleEnabled) onViewDebugConsole else null
             )
         }
 
         HorizontalDivider()
 
         // ── Profile ───────────────────────────────────────────
-        // Date of birth is used to compute max heart rate (220 − age),
-        // which determines the HR target zones for all session types.
         Text("Profile", style = MaterialTheme.typography.labelLarge)
         OutlinedTextField(
             value         = dobText,
@@ -96,8 +104,9 @@ fun SettingsScreen(
 
         HorizontalDivider()
 
-        // ── Biometric Monitor toggle ──────────────────────────
+        // ── Biometric Monitor ─────────────────────────────────
         Text("Biometric Monitor", style = MaterialTheme.typography.labelLarge)
+
         Row(
             modifier              = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -112,11 +121,6 @@ fun SettingsScreen(
                 onCheckedChange = onMonitorEnabledChanged
             )
         }
-
-        HorizontalDivider()
-
-        // ── MQTT Broker configuration ─────────────────────────
-        Text("MQTT Broker", style = MaterialTheme.typography.labelLarge)
 
         OutlinedTextField(
             value         = hostText,
@@ -150,6 +154,52 @@ fun SettingsScreen(
                     }
                 }
         )
+
+        HorizontalDivider()
+
+        // ── Development Options ───────────────────────────────
+        Text("Development Options", style = MaterialTheme.typography.labelLarge)
+
+        Row(
+            modifier              = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            Text(
+                text  = "Debug Console",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Switch(
+                checked         = state.debugConsoleEnabled,
+                onCheckedChange = onDebugConsoleEnabledChanged
+            )
+        }
+
+        Row(
+            modifier          = Modifier
+                .fillMaxWidth()
+                .alpha(if (state.debugConsoleEnabled) 1f else 0.4f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked         = state.debugSaveLog,
+                onCheckedChange = onDebugSaveLogChanged,
+                enabled         = state.debugConsoleEnabled
+            )
+            Text(
+                text  = "Save last session log to file",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        if (state.debugConsoleEnabled) {
+            OutlinedButton(
+                onClick  = onViewDebugConsole,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("View Debug Console")
+            }
+        }
 
         Spacer(Modifier.weight(1f))
     }

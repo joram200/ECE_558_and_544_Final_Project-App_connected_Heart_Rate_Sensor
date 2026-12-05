@@ -29,6 +29,7 @@ import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.db.HrSampleEntity
 import edu.pdx.joram2.cardiotraining.data.db.SessionEntity
 import edu.pdx.joram2.cardiotraining.data.db.SpeedSampleEntity
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 import edu.pdx.joram2.cardiotraining.ui.util.SessionLineGraph
 import edu.pdx.joram2.cardiotraining.ui.util.formatElapsed
 import edu.pdx.joram2.cardiotraining.ui.util.formatTimestamp
@@ -50,6 +51,7 @@ fun ArchiveScreen(
     archiveHrSamples    : List<HrSampleEntity>,
     archiveSpeedSamples : List<SpeedSampleEntity>,
     onSessionSelected   : (Int) -> Unit,
+    onDebugConsoleClick : (() -> Unit)? = null,
     onBack              : () -> Unit
 ) {
     Column(
@@ -69,9 +71,11 @@ fun ArchiveScreen(
                 )
             }
             Text(
-                text  = "Archive",
-                style = MaterialTheme.typography.headlineMedium
+                text     = "Archive",
+                style    = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f)
             )
+            DebugConsoleIconButton(onClick = onDebugConsoleClick)
         }
 
         // ── Filter dropdown ───────────────────────────────────

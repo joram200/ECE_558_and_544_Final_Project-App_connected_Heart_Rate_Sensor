@@ -2,6 +2,7 @@ package edu.pdx.joram2.cardiotraining.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import edu.pdx.joram2.cardiotraining.ui.util.DebugConsoleIconButton
 import edu.pdx.joram2.cardiotraining.data.SessionUiState
 import edu.pdx.joram2.cardiotraining.data.TrainingType
 import edu.pdx.joram2.cardiotraining.data.LissType
@@ -32,8 +35,9 @@ import edu.pdx.joram2.cardiotraining.ui.util.paceStatusColor
 
 @Composable
 fun ActiveScreen(
-    state  : SessionUiState,
-    onStop : () -> Unit
+    state               : SessionUiState,
+    onStop              : () -> Unit,
+    onDebugConsoleClick : (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -48,10 +52,18 @@ fun ActiveScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // ── Session header ────────────────────────────────────
-            Text(
-                text  = buildSessionTitleFromState(state),
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                Text(
+                    text     = buildSessionTitleFromState(state),
+                    style    = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                DebugConsoleIconButton(onClick = onDebugConsoleClick)
+            }
             Text(
                 text  = buildSessionSubtitleFromState(state),
                 style = MaterialTheme.typography.titleMedium

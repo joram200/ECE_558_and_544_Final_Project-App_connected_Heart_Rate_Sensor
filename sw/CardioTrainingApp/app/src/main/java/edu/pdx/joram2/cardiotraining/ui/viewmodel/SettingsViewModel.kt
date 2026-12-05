@@ -17,18 +17,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val settings = (application as CardioTrainingApp).settingsRepository
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    // combine() supports up to 5 flow parameters; nest two combines to handle 6 flows.
+    private val baseState = combine(
         settings.monitorEnabled,
         settings.brokerHost,
         settings.brokerPort,
         settings.dateOfBirth
     ) { enabled, host, port, dob ->
-        SettingsUiState(
-            monitorEnabled = enabled,
-            brokerHost     = host,
-            brokerPort     = port,
-            dateOfBirth    = dob
-        )
+        SettingsUiState(monitorEnabled = enabled, brokerHost = host, brokerPort = port, dateOfBirth = dob)
+    }
+
+    private val debugState = combine(
+        settings.debugConsoleEnabled,
+        settings.debugSaveLog
+    ) { consoleEnabled, saveLog ->
+        consoleEnabled to saveLog
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(baseState, debugState) { base, (consoleEnabled, saveLog) ->
+        base.copy(debugConsoleEnabled = consoleEnabled, debugSaveLog = saveLog)
     }.stateIn(
         scope        = viewModelScope,
         started      = SharingStarted.WhileSubscribed(5_000),
@@ -49,6 +56,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun onDateOfBirthChanged(dob: String) {
         viewModelScope.launch { settings.setDateOfBirth(dob) }
+    }
+
+    fun onDebugConsoleEnabledChanged(enabled: Boolean) {
+        viewModelScope.launch { settings.setDebugConsoleEnabled(enabled) }
+    }
+
+    fun onDebugSaveLogChanged(save: Boolean) {
+        viewModelScope.launch { settings.setDebugSaveLog(save) }
     }
 
     companion object {
