@@ -10,6 +10,7 @@
 #include "esp_err.h"
 #include "sdkconfig.h"
 #include "ds_mqtt_parsing.h"
+#include "ds_max30102.h"
 
 static const char *TAG = "main_app";
 
@@ -36,17 +37,22 @@ void app_main (void) {
 #elif CONFIG_IDF_TARGET_ESP32C3
 
 #include "ds_ssd1306.h"
+#include "ds_max30102.h"
+#include "ds_shared_task.h"
 
 void app_main (void) {
 
     ESP_ERROR_CHECK(ds_wifi_init());
+ 
     if (ssd1306_init() != ESP_OK) {
-    ESP_LOGW(TAG, "no display, continuing without it");
-    }
+        ESP_LOGW(TAG, "no display, continuing without it");
+    } 
+    ESP_ERROR_CHECK(max30102_start());
     mqtt = (mqtt_globals_t) {
         .handle.onEventData = onEventData_Handle // pass in new parsing
     };
     ESP_ERROR_CHECK(mqtt_app_start()); //start only after handles passed in 
+    create_tasks();
 
 }
 #elif CONFIG_IDF_TARGET_ESP32  

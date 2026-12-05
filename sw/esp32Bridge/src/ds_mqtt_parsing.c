@@ -34,6 +34,8 @@ static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out)
 //public functions
 void onEventData_Handle(const esp_mqtt_event_handle_t event);
 esp_err_t onSPINotifyPublish (void); 
+uint8_t mqtt_get_bpm(void);
+esp_err_t mqtt_publish_bpm (uint8_t BPM_reading);
 
 
 void onEventData_Handle(const esp_mqtt_event_handle_t event) {
@@ -53,10 +55,7 @@ void onEventData_Handle(const esp_mqtt_event_handle_t event) {
     ESP_LOGI(TAG, "Received [%s]: %s", sTopic, sPayload);
 
     esp_err_t err = mqtt_app_parse_payload(sPayload);   //parse payload
-    if (err == ESP_OK) {
-        uint8_t value = (g_heart_rate > 255) ? 255 : g_heart_rate;
-        g_oled.wave.level = value;   //update on success
-    }
+
     err = mqtt_app_publish_response(event,0, err); //respond
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "publish response failed" );
@@ -134,3 +133,24 @@ esp_err_t onSPINotifyPublish (void){
     return ESP_OK;
 } 
 
+
+uint8_t mqtt_get_bpm(void)
+{
+    uint8_t value  = (g_heart_rate > 255)? 255 : g_heart_rate;
+    return value;
+}
+
+
+esp_err_t mqtt_publish_bpm (uint8_t BPM_reading){
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL) return ESP_ERR_NO_MEM;
+
+    cJSON_AddNumberToObject(root, "heart_rate", BPM_reading);
+
+    char * payload =cJSON_PrintUnformatted(root) ;
+    mqtt_publish(TOPIC_STATUS, payload, 0, 0, 0);
+
+    free(payload);
+    cJSON_Delete(root);
+    return ESP_OK;
+} 

@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+
 typedef enum {
     PRINT,
     WAVEFORM,
@@ -15,8 +16,6 @@ typedef struct {
     TaskHandle_t notify;
 }ssd1306_handles_t;
 typedef struct {
-    gpio_port_t scl_io;
-    gpio_port_t sda_io;
     uint32_t i2c_clock_rate;
     ssd1306_handles_t handle;
 }ssd1306_cfg_t;
@@ -33,6 +32,7 @@ typedef struct {
 }ssd1306_t;
 
 extern ssd1306_t g_oled;
+
 
 esp_err_t ssd1306_init(void);
 

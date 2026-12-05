@@ -10,6 +10,7 @@
 #include <string.h>
 #include "ds_ssd1306.h"
 #include "ds_config.h"
+#include "ds_i2c.h"
 
 
 
@@ -33,7 +34,6 @@
 //global
 ssd1306_t g_oled;
 char waveform_buf[20];
-
 
 #define SSD1306_MODE_CMD 0x00   //mode select following dev_addr
 #define SSD1306_MODE_MEM 0x40
@@ -226,9 +226,6 @@ static const uint8_t font[] = { //taken from Adafruit GFX
 };
 
 
-
-
-
 static uint8_t mem_stream[MEMBUF_SIZE];
 static uint8_t *video_buffer = &mem_stream[1]; 
 static uint8_t *page_ptr[8] = {
@@ -245,11 +242,11 @@ static uint8_t *page_ptr[8] = {
 
 static const char *TAG = "OLED";
 
-//i2c
-static const i2c_port_num_t i2c_port = 0;
-  //MAX 400 kHz per espressif/ 100kHz standard
+//MAX 400 kHz per espressif/ 100kHz standard
 
-static i2c_master_bus_handle_t bus_handle; //use handle to call read and write functions
+
+
+ //use handle to call read and write functions
 static i2c_master_dev_handle_t dev_handle;
 
 esp_err_t ssd1306_init(void);
@@ -265,54 +262,39 @@ esp_err_t ssd1306_init(void)
     g_oled.wave.speed_ms = SSD1306_TASK_WAVE_UPDATE_MS; 
     g_oled.taskSel = WAVEFORM; 
 
+    ESP_RETURN_ON_ERROR(i2c_master_init(),TAG, "i2c bus init failed");
 
-    ssd1306_cfg_t cfg = g_oled.cfg;
-    uint32_t i2c_clock_rate = (cfg.i2c_clock_rate)? cfg.i2c_clock_rate : 100000; 
-    const gpio_port_t scl_io = (cfg.scl_io)? cfg.scl_io : SSD1306_DEFAULT_SCL_IO;
-    const gpio_port_t sda_io = (cfg.sda_io)? cfg.scl_io : SSD1306_DEFAULT_SDA_IO;
-
-    
-
-
+    uint32_t i2c_clock_rate = (g_oled.cfg.i2c_clock_rate)? g_oled.cfg.i2c_clock_rate : 100000; 
     i2c_clock_rate  = (i2c_clock_rate < SSD1306_CLK_MIN || 
                     i2c_clock_rate > SSD1306_CLK_MAX)? 
                     SSD1306_DEFAULT_CLK_RATE: i2c_clock_rate; // locks the clock rate between 1 KHz and 400KHz
-    //config the bus/master
-    i2c_master_bus_config_t i2c_mst_config = {
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .i2c_port = i2c_port,
-        .scl_io_num = scl_io,
-        .sda_io_num = sda_io,
-        .glitch_ignore_cnt = 7,         //glitch filter for i2c
-        .flags.enable_internal_pullup = true,
-    };
     //config the dev/slave
     i2c_device_config_t dev_cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7, //7 bit or 10 bit
         .device_address = SSD1306_DEFAULT_ADDR,
         .scl_speed_hz = i2c_clock_rate,
     };
-    //initialize master add device
-    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, &bus_handle));
-    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus_handle, &dev_cfg, &dev_handle));
-    //store register address in buffer
+
+    xSemaphoreTake(i2c.mutex, portMAX_DELAY);
+    esp_err_t ret = i2c_master_bus_add_device(i2c.bus_handle, &dev_cfg, &dev_handle);
+    xSemaphoreGive(i2c.mutex);
+    ESP_RETURN_ON_ERROR(ret, TAG, "add device failed");
+
     //reg = regaddr_in_device; 
-    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, init_cmds, sizeof(init_cmds), 100),
+    ESP_RETURN_ON_ERROR(i2c_mutex_transmit(dev_handle, init_cmds, sizeof(init_cmds)),
         TAG, "init failed");
-    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, reset_addr, sizeof(reset_addr), 100),
+    ESP_RETURN_ON_ERROR(i2c_mutex_transmit(dev_handle, reset_addr, sizeof(reset_addr)),
         TAG, "reset failed");
     
     mem_stream[0] = SSD1306_MODE_MEM; // sets up to send display
 
     ssd1306_print("esp32s3 to ssd1306 (i2c @ 400 kHz) -- Adafruit GFX font library");
-    ESP_RETURN_ON_ERROR(i2c_master_transmit(dev_handle, mem_stream, sizeof(mem_stream), 100),
+    ESP_RETURN_ON_ERROR(i2c_mutex_transmit(dev_handle, mem_stream, sizeof(mem_stream)),
         TAG,"first message not sent");
-    
     
     ssd1306_create_tasks();
     return ESP_OK;
 }
-
 
 
 //WIP
@@ -343,7 +325,7 @@ static void animate(void)
         if (video_buffer[1023]) forward = 0;
         if (video_buffer[0]) forward =1; 
 
-        ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, mem_stream, sizeof(mem_stream), -1));
+        ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, sizeof(mem_stream));
 
     };
 
@@ -378,7 +360,7 @@ void ssd1306_print(char *s){
     //short: method was trial and error but Adafruit GFX font library was very intuitive
 
     //push new image to screen
-    ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, mem_stream, MEMBUF_SIZE, -1));
+    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
 }
 
 static void ssd1306_waveform (void) {
@@ -413,7 +395,7 @@ static void ssd1306_waveform (void) {
     uint8_t min = (now_ms / 60000) % 100;
     snprintf(waveform_buf, sizeof(waveform_buf), "%02u:%02u.%01u HR=%03u",min,sec,tenths,level);
     ssd1306_print_line(7,waveform_buf);
-    ESP_ERROR_CHECK(i2c_master_transmit(dev_handle, mem_stream, MEMBUF_SIZE, -1));
+    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
 }
 
 static void vTask_ssd1306_print (void *CallBackRef){
