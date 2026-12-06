@@ -4,6 +4,6 @@
     { "ssid": "ssid2", "password": "pw2" }
   ],
 "broker": "mqtt://broker.hivemq.com:1883",
-"cmdTopic": "devices/ece5xx/fp/CardioGroup/cmd",
-"statusTopic": "devices/ece5xx/fp/CardioGroup/status/c3"
+"cmdTopic": "psu/ece/544_558/cardio/session",
+"statusTopic": "psu/ece/544_558/cardio/biometrics"
 }

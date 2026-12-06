@@ -64,8 +64,8 @@ esp_err_t spi_p_init(void){
     ESP_LOGI("SPI2", "SPI peripheral bus initialized and device attached");
 
     //TASK and QUEUE related itemsSPIpdev
-    SPIpdev.rx_queue = xQueueCreate(1, sizeof(uint16_t));
-    SPIpdev.tx_queue = xQueueCreate(10, sizeof(uint16_t));
+    SPIpdev.rx_queue = xQueueCreate(1, sizeof(uint8_t));
+    SPIpdev.tx_queue = xQueueCreate(10, sizeof(uint8_t));
     uint8_t err = xTaskCreate(vTask_SPI,TAG,4096, NULL, TASK_SPI_PRIORITY, NULL);
     
     if (SPIpdev.rx_queue == NULL || SPIpdev.tx_queue == NULL || err != pdPASS) {
@@ -93,10 +93,9 @@ static esp_err_t spi_queue_transasaction ()
     uint8_t tx[4] = {0};
     uint8_t rx[4] = {0};
 
-    uint16_t tx_value = 0;
+    uint8_t tx_value = 0;
     xQueueReceive(SPIpdev.tx_queue,&tx_value, 0);
-    tx[0] = tx_value >> 8;
-    tx[1] = tx_value & 0xFF;
+    tx[0] = tx_value;
 
     spi_slave_transaction_t t = {
         .length = SPI_TRANS_LENGTH,        // bits, not bytes
@@ -111,13 +110,13 @@ static esp_err_t spi_queue_transasaction ()
     }
 
     if (t.trans_len != SPI_TRANS_LENGTH) {
-        // master didn't clock exactly 16 bits
+        // master didn't clock exactly 8 bits
         ESP_LOGW(TAG, "got %u bits, rx=%02X %02X",
                  (unsigned)t.trans_len, rx[0], rx[1]);
         return ESP_ERR_INVALID_SIZE;   
     }
     
-    uint16_t reading = (uint16_t)rx[0] ;
+    uint8_t reading = (uint8_t)rx[0] ;
     xQueueOverwrite(SPIpdev.rx_queue, &reading);
 
     return ESP_OK;

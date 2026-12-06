@@ -66,6 +66,7 @@ void app_main (void) {
     mqtt = (mqtt_globals_t) {
         .notify = &SPIpdev.onSPINotify, // pushes task handle
         .onNotifyPublish = onSPINotifyPublish, // pass in new update function
+        .handle.onEventData = onEventData_Handle
     };
     ESP_ERROR_CHECK(mqtt_app_start()); //start only after handles passed in 
     ESP_ERROR_CHECK(spi_p_init());

@@ -154,7 +154,8 @@ Next steps. Write "None" for any that don't apply.
   - bundled all shared globals into `SPIpdev`
   - many wires connecting between different libraries can be hard to keep track of
 - added a on notifyPublish task to mqtt library, task handle and funcition is pushed in before mqtt_init (mqtt_app_start)
-- ai used to make a test for microblaze software, this push values to axi_spi at `0x44A1_0000`, this outputs to a pmod that the peripheral esp32 listen in on and pubhlish to mqtt.
+- ai used to make a test for microblaze software, this push values to axi_spi at `0x44A1_0000`, this outputs to a pmod that the periphetionary bike test of HII showed smooth bmp increases and decrease when in workout vs rest mode respectively. 
+- Next step is ral esp32 listen in on and pubhlish to mqtt.
   - issue with sck pin, ai generated ai_gpio_spi_test.c to count gpio edges and verify pin issues. 
 - Full loop confirmed to work with spi test application on mb `ai_mb_spi_test.c`: fpga -spi-> esp32-s3 -topic/cmd-> mqtt broker -topic/cmd-> esp32-s3 -i2c-> oled
   - config SPI length 8 , mode 2, **NOTE: temporary fpga sends 16 bits but esp accept first 8 bits and drops the rest this is intentional for testing as we are waiting to see what fpga side actually builds and match that later on esp**
@@ -172,12 +173,43 @@ Next steps. Write "None" for any that don't apply.
 - next step (required) is to test Matt's program do full loop of sensor -> ad1 -> fpga then the rest of the loop
 - created bash script to flash current working firmware.bin to esp32 with esptool for easy team flashing w/o having to setup platform io or full esptool
 
-### session 2-DEC-2026:
+### session 3-DEC-2026:
 - wifi driver was rewritten with claude to allow for reconnection and tries multiple wifi. todo: go to a park away from home wifi and test mobile wifi
 - platformio.ini was modified and ds_config.h was modified to support multiple boards building
 - hardware soldering and porting to ESP32-c3 supermini is successful
   - claude suggested to lower wifi gain on c3 board since too much power draw may trigger issues.
-- isolated wifi test success: fpga->pmod-esp32 (home wifi) communicates to eps32-c3->oled (mobile hotspot) 
+- isolated wifi test success: fpga->pmod-esp32 (home wifi) communicates to eps32-c3->oled (mobile hotspot)
+
+
+### session 4-DEC-2026:
+- boolean port builds, same top file with slight changes for missing buttons, following debug is done with help of claude: 
+  - AD1 sends 0xffff not 0x0fff indicating incorrect function
+  - my debug: instructed claude to generate bit and topfile to test pmod pins on pmodB
+    - pmod pins are pulled high and tied to led, manually pulleld low with jumper to ground
+    - this indicated the website original documentation constraint had incorrect ordering for constraint values
+- Figured out how to flash FPGA boolean board, encountered some issues, resolved with to constraints: 
+``` 
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]
+set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
+```
+- FPGA and ESP32 can now all be portable. next step is to maximize conection robustness per Prof. Roy
+- Notes: sparkfun green led HR sensor can get better/smoother readings when moving. 
+  - a ESP32 was configured to listen to mqtt and output on led, this is useful for testing any mqtt full loop uploads.
+  - 
+### session 5-DEC-2026:
+- Connections on the Esp32-c3 were hotglued with a gluegun for more robust product at demo
+- Debug android and esp32 commands: full loop confirmed from battery powered fpga to broker to android
+- Implemented ESP32 to only publish on <topic>/session {"run": true}
+- Tested with a jog around the park, noted many spikes in bmp spi readout
+  - `getAVGBPM()` gets a rolling average of 8 spi given valid bpm values
+    - minor bug of casting presidence resulted in wrong output
+    - a 170 bmp value spike when true bpm is 130 will only show up as 135 bpm with smoothed transition
+  - retested on stationary bike, with smooth BPM transition observed in graph
+  - stationary bike test of HII showed smooth bmp increases and decrease when in workout vs rest mode respectively. 
+- Next step is to implement case to keep pmods peripherals protected, and wires connected.
+
+
+
 ## 9. Next Steps
 
 - [ ] 

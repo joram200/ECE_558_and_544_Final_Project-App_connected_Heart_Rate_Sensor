@@ -21,7 +21,18 @@
         return ESP_FAIL;}\
     } while (false)
 
+typedef struct {
+    uint8_t history [8];
+    uint8_t idx; 
+    uint32_t rollingSum;
+    uint8_t initCount; 
+} bpm_avg_t; 
+static bpm_avg_t bpm = {0};
+
+
 static const char *TAG = "MQTT_PARSE";
+static bool RESPOND_ON_RX = false;
+static bool SESSION_RUNNING = false;
 static uint32_t g_heart_rate; 
 
 static char sPayload[PAYLOAD_BUFFER_SIZE];
@@ -30,6 +41,8 @@ static char sTopic[TOPIC_BUFFER_SIZE];
 static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err);
 static esp_err_t mqtt_app_parse_payload (char * string);
 static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out);
+static esp_err_t json_get_bool(const cJSON *root, const char *key, bool *out);
+static uint8_t getAvgBPM (uint8_t newData);
 
 //public functions
 void onEventData_Handle(const esp_mqtt_event_handle_t event);
@@ -39,6 +52,7 @@ esp_err_t mqtt_publish_bpm (uint8_t BPM_reading);
 
 
 void onEventData_Handle(const esp_mqtt_event_handle_t event) {
+
     if (event->topic_len != strlen(TOPIC_CMD) ||
         memcmp(event->topic, TOPIC_CMD, event->topic_len) != 0) {
         return;
@@ -56,10 +70,13 @@ void onEventData_Handle(const esp_mqtt_event_handle_t event) {
 
     esp_err_t err = mqtt_app_parse_payload(sPayload);   //parse payload
 
-    err = mqtt_app_publish_response(event,0, err); //respond
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "publish response failed" );
+    if(RESPOND_ON_RX){
+        err = mqtt_app_publish_response(event,0, err); //respond
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "publish response failed" );
+        }
     }
+
 }
 
 static esp_err_t mqtt_app_publish_response (const esp_mqtt_event_handle_t event, uint32_t msg_id, esp_err_t err){
@@ -96,8 +113,8 @@ static esp_err_t mqtt_app_parse_payload (char * string){
         return ESP_FAIL;
     }
     ERR_HANDLE(
-        (json_get_int(root,"heart_rate", &g_heart_rate) != ESP_OK),
-        "Failed to parse heartrate");
+        (json_get_bool(root,"run", &SESSION_RUNNING) != ESP_OK),
+        "failed to capture run event");
     cJSON_Delete(root);
     return ESP_OK;
 }
@@ -115,20 +132,58 @@ static esp_err_t json_get_int(const cJSON *root, const char *key, uint32_t *out)
     *out = item->valueint;
     return ESP_OK;
 }
+static esp_err_t json_get_bool(const cJSON *root, const char *key, bool *out)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
+
+    if (!cJSON_IsBool(item)) {
+        ESP_LOGE(TAG, "'%s' is missing or not a bool", key);
+        return ESP_FAIL;
+    }
+
+    *out = cJSON_IsTrue(item) ? true : false;
+    return ESP_OK;
+}
+
+static uint8_t getAvgBPM (uint8_t newData){
+    
+    uint8_t idx = bpm.idx & 0x7; 
+
+    bpm.rollingSum = bpm.rollingSum + newData - bpm.history[idx]; 
+    bpm.history[idx] =  newData;
+    bpm.idx++;
+
+    bpm.initCount = (bpm.initCount <8)? bpm.initCount + 1 : 8;
+
+    return (uint8_t) (bpm.rollingSum/bpm.initCount);
+}
 
 esp_err_t onSPINotifyPublish (void){
+
+    if (!SESSION_RUNNING){      //do not publish while session is off.
+        bpm = (bpm_avg_t){0};       // clear averaging
+        return ESP_OK;          //spi hardware doesnt trigger when invalid detection
+    }
+
     cJSON *root = cJSON_CreateObject();
     if (root == NULL) return ESP_ERR_NO_MEM;
 
-    uint16_t SPIval = 0;
-    xQueuePeek(SPIpdev.rx_queue, &SPIval, 0);
+    uint8_t SPIval = 0;
+    
+    if((xQueueReceive(SPIpdev.rx_queue, &SPIval, 0) == pdTRUE) && (SPIval != 0)){  
+        ESP_LOGI(TAG, "spi got  : %d BPM",SPIval);
+        uint8_t avg = getAvgBPM(SPIval);
+        ESP_LOGI(TAG, "mqtt pub : %d BPM",avg);
 
-    cJSON_AddNumberToObject(root, "heart_rate", SPIval);
+        cJSON_AddNumberToObject(root, "bpm", avg);
+        char * payload =cJSON_PrintUnformatted(root) ;
+        if (payload != NULL) {
+            mqtt_publish(TOPIC_STATUS, payload, 0, 0, 0);
+            free(payload);
+        }   
+    }
 
-    char * payload =cJSON_PrintUnformatted(root) ;
-    mqtt_publish(TOPIC_CMD, payload, 0, 1, 0);
 
-    free(payload);
     cJSON_Delete(root);
     return ESP_OK;
 } 
@@ -145,7 +200,7 @@ esp_err_t mqtt_publish_bpm (uint8_t BPM_reading){
     cJSON *root = cJSON_CreateObject();
     if (root == NULL) return ESP_ERR_NO_MEM;
 
-    cJSON_AddNumberToObject(root, "heart_rate", BPM_reading);
+    cJSON_AddNumberToObject(root, "bpm", BPM_reading);
 
     char * payload =cJSON_PrintUnformatted(root) ;
     mqtt_publish(TOPIC_STATUS, payload, 0, 0, 0);
