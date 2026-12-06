@@ -9,6 +9,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.ByteBuffer
 
 /**
@@ -121,31 +123,45 @@ class MqttRepository(settingsRepository: SettingsRepository) {
     // ── Internal ──────────────────────────────────────────────────────────────
 
     private fun connect(host: String, port: Int, sessionPayload: String? = null) {
-        val c = MqttClient.builder()
-            .useMqttVersion5()
-            .serverHost(host)
-            .serverPort(port)
-            .buildAsync()
-        client = c
+        // Resolve hostname to an IPv4 address before building the client.
+        // The HiveMQ Netty layer picks the first DNS result, which is often IPv6; many
+        // networks (e.g. university Wi-Fi) don't route IPv6 to the public broker, causing
+        // a 10-second ConnectTimeoutException.  Resolving here on the IO dispatcher and
+        // passing the IPv4 InetAddress directly bypasses the in-client DNS lookup entirely.
+        scope.launch {
+            val resolvedAddress: InetAddress? = try {
+                InetAddress.getAllByName(host).filterIsInstance<Inet4Address>().firstOrNull()
+            } catch (_: Exception) { null }
 
-        onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
-            "Connecting to $host:$port…", ConsoleLogEntry.Type.INFO))
+            val displayAddr = resolvedAddress?.hostAddress ?: host
 
-        c.connectWith()
-            .cleanStart(true)
-            .send()
-            .whenComplete { _, err ->
-                if (err != null) {
+            val builder = MqttClient.builder()
+                .useMqttVersion5()
+                .serverPort(port)
+            val c = (if (resolvedAddress != null) builder.serverHost(resolvedAddress)
+                     else builder.serverHost(host))
+                .buildAsync()
+            client = c
+
+            onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                "Connecting to $host ($displayAddr):$port…", ConsoleLogEntry.Type.INFO))
+
+            c.connectWith()
+                .cleanStart(true)
+                .send()
+                .whenComplete { _, err ->
+                    if (err != null) {
+                        onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                            "Connection failed: ${err.message}", ConsoleLogEntry.Type.ERROR))
+                        return@whenComplete
+                    }
+                    isConnected.value = true
                     onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
-                        "Connection failed: ${err.message}", ConsoleLogEntry.Type.ERROR))
-                    return@whenComplete
+                        "Connected to $host:$port", ConsoleLogEntry.Type.INFO))
+                    subscribeToTopics(c)
+                    sessionPayload?.let { publishToSession(it) }
                 }
-                isConnected.value = true
-                onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
-                    "Connected to $host:$port", ConsoleLogEntry.Type.INFO))
-                subscribeToTopics(c)
-                sessionPayload?.let { publishToSession(it) }
-            }
+        }
     }
 
     private fun subscribeToTopics(c: Mqtt5AsyncClient) {
