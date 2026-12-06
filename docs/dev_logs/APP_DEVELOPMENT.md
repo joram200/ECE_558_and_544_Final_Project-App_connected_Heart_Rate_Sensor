@@ -1066,3 +1066,23 @@ Future additions to this milestone entry will document integration test results 
 | `MainActivity.kt` | `NavHostController` hoisted; passed to `AppContent` |
 | `ui/viewmodel/SessionViewModel.kt` | FPGA-override removed; unconditional `updatePaceStatus(bpm)` |
 | `res/drawable/ic_debug_console.xml` | NEW — vector drawable converted from SVG |
+
+---
+
+### Update: Simplified `cardio/session` Protocol to Run Flag
+
+**Decision:** With pace status computation moved to the app, the monitor no longer needs training-zone parameters. The `cardio/session` payload was replaced with a single boolean field:
+
+| Event | Payload |
+|---|---|
+| Session start | `{"run": true}` |
+| Session end | `{"run": false}` |
+
+**Previous payload** contained `type`, `subType`, `durationMs`, `hrTargetMin`, `hrTargetMax`, and (for HII) `numIntervals` — all of which were only needed to compute pace status on the monitor. Now that the app owns that computation, the monitor only needs to know when to start and stop sampling.
+
+**Changes:**
+
+| File | Change |
+|---|---|
+| `data/MqttRepository.kt` | Renamed `publishSessionConfig` → `publishToSession`; renamed `sessionConfigJson` parameter → `sessionPayload` throughout; `disconnect()` now publishes `{"run":false}` before tearing down the connection; updated KDoc to document the new two-message protocol |
+| `ui/viewmodel/SessionViewModel.kt` | Replaced `buildSessionConfigJson()` call with inline `{"run":true}` literal; removed `buildSessionConfigJson()` helper method entirely; removed unused `org.json.JSONObject` import |
