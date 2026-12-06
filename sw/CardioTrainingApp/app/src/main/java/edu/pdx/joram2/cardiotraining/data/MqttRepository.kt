@@ -128,12 +128,21 @@ class MqttRepository(settingsRepository: SettingsRepository) {
             .buildAsync()
         client = c
 
+        onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+            "Connecting to $host:$port…", ConsoleLogEntry.Type.INFO))
+
         c.connectWith()
             .cleanStart(true)
             .send()
             .whenComplete { _, err ->
-                if (err != null) return@whenComplete   // connection failed; will retry on next session
+                if (err != null) {
+                    onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                        "Connection failed: ${err.message}", ConsoleLogEntry.Type.ERROR))
+                    return@whenComplete
+                }
                 isConnected.value = true
+                onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                    "Connected to $host:$port", ConsoleLogEntry.Type.INFO))
                 subscribeToTopics(c)
                 sessionPayload?.let { publishToSession(it) }
             }
@@ -188,7 +197,7 @@ class MqttRepository(settingsRepository: SettingsRepository) {
     // ── Topics ────────────────────────────────────────────────────────────────
 
     companion object {
-        const val TOPIC_BIOMETRICS = "cardio/biometrics"
-        const val TOPIC_SESSION    = "cardio/session"
+        const val TOPIC_BIOMETRICS = "psu/ece/544_558/cardio/biometrics"
+        const val TOPIC_SESSION    = "psu/ece/544_558/cardio/session"
     }
 }

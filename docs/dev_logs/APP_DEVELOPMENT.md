@@ -1086,3 +1086,32 @@ Future additions to this milestone entry will document integration test results 
 |---|---|
 | `data/MqttRepository.kt` | Renamed `publishSessionConfig` → `publishToSession`; renamed `sessionConfigJson` parameter → `sessionPayload` throughout; `disconnect()` now publishes `{"run":false}` before tearing down the connection; updated KDoc to document the new two-message protocol |
 | `ui/viewmodel/SessionViewModel.kt` | Replaced `buildSessionConfigJson()` call with inline `{"run":true}` literal; removed `buildSessionConfigJson()` helper method entirely; removed unused `org.json.JSONObject` import |
+
+---
+
+### Update: MQTT Connection Logging & Topic Namespace
+
+#### Fix: Silent MQTT Connection Failures
+
+Initial device testing revealed that broker connection failures were invisible in the Debug Console. The `connect()` path in `MqttRepository` called `return@whenComplete` on error with no log entry, so users had no feedback on whether the connection was attempted, succeeded, or failed.
+
+Three INFO/ERROR entries are now emitted to the console:
+
+| Event | Type | Message |
+|---|---|---|
+| Connection attempt begins | INFO | `Connecting to <host>:<port>…` |
+| Handshake succeeded | INFO | `Connected to <host>:<port>` |
+| Handshake failed | ERROR | `Connection failed: <error message>` |
+
+#### Change: Topic Namespace Prefix
+
+All MQTT topic strings were prefixed with `psu/ece/544_558/` to reduce the chance of collisions with other clients on the shared public broker:
+
+| Before | After |
+|---|---|
+| `cardio/biometrics` | `psu/ece/544_558/cardio/biometrics` |
+| `cardio/session` | `psu/ece/544_558/cardio/session` |
+
+The topic strings are defined as constants in `MqttRepository.TOPIC_BIOMETRICS` and `MqttRepository.TOPIC_SESSION`; all publish, subscribe, and Debug Console display sites reference these constants, so no other files required changes.
+
+**File changed:** `data/MqttRepository.kt`
