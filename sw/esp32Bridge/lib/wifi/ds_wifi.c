@@ -33,6 +33,7 @@
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "cJSON.h"
+#include "ds_wifi.h"
 
 /* ------------------------------------------------------------------------- */
 /* Macros                                                                     */
@@ -54,8 +55,8 @@
 /** @brief Start of the embedded, null-terminated network_config.json. */
 extern const char network_json_start[] asm("_binary_network_config_json_start");
 
-/** @brief Dotted-decimal IPv4 address of the station, filled when the IP is obtained. */
-char ip_buffer[16];
+
+ds_wifi_t wifi = {0}; 
 
 /** @brief Log tag for this module. */
 static const char *TAG = "wifi";
@@ -191,6 +192,7 @@ static esp_err_t wifi_connect_from_config(void)
 
     esp_err_t err = ESP_FAIL;
     cJSON *net = NULL;
+    wifi.isRemote = false; 
     cJSON_ArrayForEach(net, networks) {
         cJSON *ssid = cJSON_GetObjectItem(net, "ssid");
         cJSON *pass = cJSON_GetObjectItem(net, "password");
@@ -205,6 +207,7 @@ static esp_err_t wifi_connect_from_config(void)
             break;
         }
         ESP_LOGW(TAG, "could not connect to %s", ssid->valuestring);
+        wifi.isRemote = true;
     }
 
     cJSON_Delete(root);     /* also frees the ssid and password strings */
@@ -233,7 +236,6 @@ static esp_err_t wifi_get_ip(const char *ssid, const char *password)
             .sae_pwe_h2e = WPA3_SAE_PWE_BOTH,
         },
     };
-
     strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
     strncpy((char *)wifi_config.sta.password, password,
             sizeof(wifi_config.sta.password) - 1);
@@ -255,6 +257,8 @@ static esp_err_t wifi_get_ip(const char *ssid, const char *password)
 
     if (bits & WIFI_CONNECTED_BIT) {
         ESP_LOGI(TAG, "connected to %s", ssid);
+        strncpy(wifi.ssid, ssid, sizeof(wifi.ssid) - 1);
+        wifi.ssid[31] = '\0';
         return ESP_OK;
     }
 
@@ -285,7 +289,7 @@ static void on_disconnect(void *arg, esp_event_base_t base, int32_t id, void *da
 /**
  * @brief  IP_EVENT_STA_GOT_IP handler.
  *
- * Stores the assigned address in ::ip_buffer, logs it and sets ::WIFI_CONNECTED_BIT.
+ * Stores the assigned address in ::wifi.ip, logs it and sets ::WIFI_CONNECTED_BIT.
  *
  * @param[in] arg         User argument given at registration (unused).
  * @param[in] base        Event base (unused).
@@ -296,8 +300,8 @@ static void event_got_ip_handler(void *arg, esp_event_base_t base, int32_t id,
                                  void *event_data)
 {
     ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-    snprintf(ip_buffer, sizeof(ip_buffer), IPSTR, IP2STR(&event->ip_info.ip));
-    ESP_LOGI(TAG, "Connected! IP: %s", ip_buffer);
+    snprintf(wifi.ip, sizeof(wifi.ip), IPSTR, IP2STR(&event->ip_info.ip));
+    ESP_LOGI(TAG, "Connected! IP: %s", wifi.ip);
 
     xEventGroupSetBits(network_event_group, WIFI_CONNECTED_BIT);
 }

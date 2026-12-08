@@ -25,7 +25,16 @@
  * Written each time an IP address is obtained. Valid once ds_wifi_init() has returned
  * ESP_OK. It is not cleared if the connection drops. Treat as read-only.
  */
-extern char ip_buffer[DS_WIFI_IP_STR_LEN];
+typedef struct {
+/** @brief Dotted-decimal IPv4 address of the station, filled when the IP is obtained. */
+    char ip[16];
+/** @brief ssid name of connected wifi, filled when the IP is obtained. */
+    char ssid[32];
+/** @brief boolean if this wifi has internet connection, not local. */
+    bool isRemote; 
+}ds_wifi_t;
+
+extern ds_wifi_t wifi;
 
 /**
  * @brief  Initialises Wi-Fi and blocks until connected to a configured network.

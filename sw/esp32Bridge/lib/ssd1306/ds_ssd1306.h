@@ -49,6 +49,7 @@ esp_err_t ssd1306_init(void);
  *  
  */
 void ssd1306_print(char *s);
+// same thing but targets one line 
 
-
+void ssd1306_print_line(char* string, uint8_t page);
 #endif

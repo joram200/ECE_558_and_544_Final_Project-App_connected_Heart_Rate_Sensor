@@ -14,6 +14,10 @@
 #include "esp_err.h"
 #include "mqtt_client.h"
 
+/** @brief Size of the broker URI and topic name buffers, in bytes (including the terminator). */
+#define TOPIC_BUFFER_SIZE 64u
+#define BROKER_BUFFER_SIZE 64u
+
 /**
  * @brief Table of MQTT event callbacks.
  *
@@ -32,10 +36,17 @@ typedef struct {
 }mqtt_event_handler_t;
 
 typedef struct{
+    char cmd[TOPIC_BUFFER_SIZE];
+    char status[TOPIC_BUFFER_SIZE];
+}mqtt_topics_t;
+
+typedef struct{
     esp_err_t (*onNotifyPublish) (void);
     TaskHandle_t *notify; 
     mqtt_event_handler_t handle;
-}mqtt_globals_t ;
+    mqtt_topics_t topic;
+    char broker[BROKER_BUFFER_SIZE];
+}ds_mqtt_t ;
 
 /**
  * @brief Active callback table.
@@ -43,7 +54,7 @@ typedef struct{
  * Filled with the default callbacks by mqtt_app_start(). To replace a handler, assign it
  * after mqtt_app_start() has been called, e.g. `s_mqttHandle.onEventData = my_handler;`.
  */
-extern mqtt_globals_t mqtt;
+extern ds_mqtt_t mqtt;
 
 
 /**

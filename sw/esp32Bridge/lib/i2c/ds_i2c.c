@@ -7,7 +7,7 @@
 #include "ds_i2c.h"
 
 
-i2c_handles_t i2c;
+ds_i2c_t i2c;
 
 esp_err_t i2c_master_init(void)
 {

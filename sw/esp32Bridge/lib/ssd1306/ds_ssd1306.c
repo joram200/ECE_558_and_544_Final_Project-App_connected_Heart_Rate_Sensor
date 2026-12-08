@@ -228,7 +228,7 @@ static const uint8_t font[] = { //taken from Adafruit GFX
 
 static uint8_t mem_stream[MEMBUF_SIZE];
 static uint8_t *video_buffer = &mem_stream[1]; 
-static uint8_t *page_ptr[8] = {
+static uint8_t * const page_ptr[PAGE_COUNT] = {
     &mem_stream[1],
     &mem_stream[1+1*PAGE_SIZE],
     &mem_stream[1+2*PAGE_SIZE],
@@ -332,14 +332,14 @@ static void animate(void)
 }
 
 */
-static void ssd1306_print_line (uint8_t page, char* string){
+void ssd1306_print_line (char* string, uint8_t page){
     if (page >= PAGE_COUNT) return;
-    uint32_t offset = page*PAGE_SIZE;
-    memset(&video_buffer[offset],0x0,PAGE_SIZE);  
+    memset(page_ptr[page],0x0,PAGE_SIZE);  
     uint8_t len = strlen(string);
     for (int i = 0; i < len && i < 16; i++){
-        memcpy(&video_buffer[offset+(i)*8], &font[5* string[i]], 5);
+        memcpy(&page_ptr[page][(i)*8], &font[5* string[i]], 5);
     }
+    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
 }
 
 void ssd1306_print(char *s){
@@ -394,7 +394,7 @@ static void ssd1306_waveform (void) {
     uint8_t sec = (now_ms / 1000) % 60;
     uint8_t min = (now_ms / 60000) % 100;
     snprintf(waveform_buf, sizeof(waveform_buf), "%02u:%02u.%01u HR=%03u",min,sec,tenths,level);
-    ssd1306_print_line(7,waveform_buf);
+    ssd1306_print_line(waveform_buf,7);
     ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
 }
 

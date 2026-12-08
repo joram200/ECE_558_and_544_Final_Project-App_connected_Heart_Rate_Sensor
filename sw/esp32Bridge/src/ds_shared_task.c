@@ -21,12 +21,15 @@ void vTask_update_BPM (void *pvParameters)
 
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TASK_UPDATE_BMP_MS));
+        
         uint8_t bpm = max30102_get_bpm();
-        printf("bpm %u\n", bpm);
-        if (bpm != 0) {
-            g_oled.wave.level = bpm;
-            mqtt_publish_bpm(bpm);
+        if (bpm) {
+            bpm = getAvgBPM(bpm);
+            printf("bpm %u\n", bpm);
+            if (bpm != 0) {
+                g_oled.wave.level = bpm;
+                mqtt_publish_bpm(bpm);
+            }
         }
-        //g_oled.wave.level = mqtt_get_bpm(); 
     }
 }

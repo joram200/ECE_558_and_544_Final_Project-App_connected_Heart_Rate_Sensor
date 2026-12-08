@@ -207,9 +207,23 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
   - retested on stationary bike, with smooth BPM transition observed in graph
   - stationary bike test of HII showed smooth bmp increases and decrease when in workout vs rest mode respectively. 
 - Next step is to implement case to keep pmods peripherals protected, and wires connected.
+- 3d printed case created good fit found after 2nd itteration. to prevent sensor pull out, tape is wraped around the wire as a stoper so force is pushed against the case not pulled against the pluged wires. 
+- Case was hotglued onto main fpga case for extra security.
+- Tested to work from sensor to android and all functions preserved. 
 
-
-
+### session 7-DEC-2026:
+- @todo: local broker, testing demo videos, presentation slides.
+- https://developer.espressif.com/blog/2025/05/esp-idf-mosquitto-port/ guide was used to build an esp32 mosquitto broker from esp32 developer template.
+- downloaded espidf from github, made template, deleted newlib in cmakelist, used menuconfig to setup build
+- ai used to change to acesspoint mode for ESP32 mqtt broker meaning the esp32 will act as its own host when device connect `example_broker.c` of espidf mosquittoport template modified. 
+  - The standard official espidf softAP wifi `wifi_init_softap()` was used to replace station (STA) mode wifi
+- SSID:`ESP32_MQTT_Broker` PASS:`esp32_password` brokerhost :`192.168.4.1`
+- Local mqtt verified. devices connects to mqtt but cannot send message, uart report s3 broker system socket count exceeded. though connected message after
+- mqtt explorer and phone app works fine so issue is with changes to mqtt on esp32, issue was a change to `mqttonEvent_handler` guard.
+- confirmed working local broker on esp32 also act as wifi connection point, though esp32 softAP wifi+broker can get warm. 
+- added support for optional local broker mode, tries to connect to local broker first then go on remote hivemq if wifi has internet. This way both local and wireless brokers are supported without having to go back to change `network_config.json`
+- updated library globals objects with ds_<library>_t holds all shared global named after library like `wifi.isRemote` or `i2c.mutex` . This allows for consistency and easier handling of multiple libraries. 
+ 
 ## 9. Next Steps
 
 - [ ] 

@@ -19,21 +19,14 @@
 #include <stdint.h>
 #include "cJSON.h"
 #include "ds_mqtt.h"
-
-
-/* ------------------------------------------------------------------------- */
-/*  Definitions                                                              */
-/* ------------------------------------------------------------------------- */
-
-/** @brief Size of the broker URI and topic name buffers, in bytes (including the terminator). */
-#define TOPIC_BUFFER_SIZE 64u
+#include "ds_wifi.h"
 
 /* ------------------------------------------------------------------------- */
 /*  Global and static objects                                                */
 /* ------------------------------------------------------------------------- */
 
 /** @brief Active callback table; filled with the defaults by mqtt_app_start(). and notify/callback options */
-mqtt_globals_t mqtt;
+ds_mqtt_t mqtt;
 
 /** @brief Handle of the ESP-MQTT client created by mqtt_app_start(). */
 static esp_mqtt_client_handle_t s_mqtt_client = NULL;
@@ -43,13 +36,6 @@ extern const char network_json_start[] asm("_binary_network_config_json_start");
 
 /** @brief Log tag for this module. */
 static const char *TAG = "MQTT_ESP";
-/** @brief Broker URI, loaded from network_config.json ("broker"). */
-static char BROKER_URI [TOPIC_BUFFER_SIZE];
-/** @brief Topic the device receives commands on ("cmdTopic"). */
-char TOPIC_CMD [TOPIC_BUFFER_SIZE];
-/** @brief Topic the device publishes replies, reports and availability on ("statusTopic"). */
-char TOPIC_STATUS [TOPIC_BUFFER_SIZE];
-
 
 
 /* ------------------------------------------------------------------------- */
@@ -87,8 +73,9 @@ static void vTASK_publish_on_notify (void *CallBackRef);
  */
 static void mqtt_onConnected(esp_mqtt_event_handle_t event){
     ESP_LOGI(TAG, "MQTT_EVENT_CONNECTED");
-    esp_mqtt_client_subscribe(event->client, TOPIC_CMD, 1);
-    esp_mqtt_client_publish(event->client, TOPIC_STATUS, "online", 0, 1, 1);
+    esp_mqtt_client_subscribe(event->client, mqtt.topic.cmd, 1);
+    esp_mqtt_client_publish(event->client, mqtt.topic.status, "online", 0, 1, 1);
+
 }
 
 /**
@@ -179,7 +166,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
  * @brief  Reads the broker URI and topic names from the embedded network_config.json.
  *
  * Expects string fields "broker", "cmdTopic" and "statusTopic" and copies them into
- * BROKER_URI, TOPIC_CMD and TOPIC_STATUS (truncated to TOPIC_BUFFER_SIZE).
+ * mqtt.broker, mqtt.topic.cmd and mqtt.topic.status (truncated to TOPIC_BUFFER_SIZE).
  *
  * @return ESP_OK on success, ESP_FAIL if the JSON is invalid or a field is missing.
  */
@@ -190,16 +177,18 @@ static esp_err_t mqtt_get_config (void){
         ESP_LOGE(TAG, "wifi_config.json parse failed");
         return ESP_FAIL;
     }
+    
 
-    cJSON *broker = cJSON_GetObjectItem(root, "broker");
+    cJSON *broker = (wifi.isRemote)? cJSON_GetObjectItem(root, "broker"):
+                                     cJSON_GetObjectItem(root, "local_broker");
     cJSON *cmdTopic = cJSON_GetObjectItem(root, "cmdTopic");
     cJSON *statusTopic = cJSON_GetObjectItem(root, "statusTopic");
 
     esp_err_t err = ESP_FAIL;
     if (cJSON_IsString(broker) && cJSON_IsString(cmdTopic) && cJSON_IsString(statusTopic)) {
-        strlcpy(BROKER_URI,broker->valuestring,TOPIC_BUFFER_SIZE);
-        strlcpy(TOPIC_CMD,cmdTopic->valuestring,TOPIC_BUFFER_SIZE);
-        strlcpy(TOPIC_STATUS,statusTopic->valuestring,TOPIC_BUFFER_SIZE);
+        strlcpy(mqtt.broker,broker->valuestring,BROKER_BUFFER_SIZE);
+        strlcpy(mqtt.topic.cmd,cmdTopic->valuestring,TOPIC_BUFFER_SIZE);
+        strlcpy(mqtt.topic.status,statusTopic->valuestring,TOPIC_BUFFER_SIZE);
         err = ESP_OK;
     } else {
         ESP_LOGE(TAG, "network_config.json needs string fields broker,cmdTopic,statusTopic");
@@ -248,9 +237,9 @@ esp_err_t mqtt_app_start(void) {
     ESP_RETURN_ON_ERROR(mqtt_get_config(), TAG, "failed to load MQTT config");
 
     const esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.uri = BROKER_URI,
+        .broker.address.uri = mqtt.broker,
         .session.last_will = {
-            .topic = TOPIC_STATUS,
+            .topic = mqtt.topic.status,
             .msg = "offline",
             .qos = 1,
             .retain = 1,

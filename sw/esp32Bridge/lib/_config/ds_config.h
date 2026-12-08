@@ -1,14 +1,19 @@
+
+
 #ifndef DS_CONFIG_H
 #define DS_CONFIG_H
 
 #include "sdkconfig.h"
 #include "driver/gpio.h"
 
+// Kconfig equivalent task controls
 #define SSD1306_TASK_WAVE_UPDATE_MS 1000
 #define TASK_UPDATE_BMP_MS 1000
 
+// i2c timeout
 #define I2C_XFER_TIMEOUT_MS 100
 
+// This is a rudamentary device tree source, freeRtos does not support .dts
 
 #if CONFIG_IDF_TARGET_ESP32S3
 
