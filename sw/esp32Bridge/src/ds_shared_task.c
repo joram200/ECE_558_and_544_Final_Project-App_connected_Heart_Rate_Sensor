@@ -50,7 +50,7 @@ esp_err_t create_tasks (void){
  */
 void vTask_update_BPM (void *pvParameters)
 {
-    (void) pvParameters;    
+    (void) pvParameters;
     TickType_t last_wake = xTaskGetTickCount();
 
     for (;;) {
@@ -63,7 +63,6 @@ void vTask_update_BPM (void *pvParameters)
             printf("bpm %u\n", bpm);
             if (bpm != 0) {
                 g_oled.wave.level = bpm;
-                //mqtt_publish_bpm(bpm);
             }
         }
         } else {

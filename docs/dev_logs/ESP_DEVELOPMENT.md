@@ -9,15 +9,11 @@
 ## Table of Contents
 
 1. [Overview](#1-overview)
-2. [Architecture and Work Division](#2-architecture-and-work-division)
-3. [Design Decisions](#3-design-decisions)
+2. [Design Decisions](#2-design-decisions)
+3. [Problems and Resolutions](#3-problems-and-resolutions)
 4. [Test Strategy and Results](#4-test-strategy-and-results)
-5. [Problems and Resolutions](#5-problems-and-resolutions)
-6. [AI Corrections and Refinements](#6-ai-corrections-and-refinements)
-7. [Milestones](#7-milestones)
-8. [Session Summaries](#8-session-summaries)
-9. [Next Steps](#9-next-steps)
-10. [Appendix](#10-appendix)
+5. [Milestones](#5-milestones)
+6. [Session Summaries](#6-session-summaries)
 
 ---
 
@@ -47,45 +43,62 @@
     - heartbeat sensor
     - Diligent Pmod ADC (for robustness)
 
-- **How AI was used:** 
+## 2. Design Decisions
 
-## 2. Architecture and Work Division
+AI (claude) was fed my notes from session summaries, and asked to fill the template Design decision table.
 
-**Architecture:** <!-- components, data flow, diagram -->
+| # | Design decision | Alternative | Rationale |
+|---|---|---|---|
+| 1 | Read the analog sensor through the Digilent Pmod AD1 | ESP32 internal ADC | Proof of concept for SPI and preparation for the FPGA reading the AD1 |
+| 2 | Share data between tasks with FreeRTOS queues | Shared global buffer | Queues copy the data, avoiding unsynchronized access |
+| 3 | Match the sharing method to the data: atomic, length-1 queue or mutex, or longer queue | One method for all data | Atomic for a single value; length-1 queue or mutex for fields updated together; longer queue when every value must arrive in order |
+| 4 | SPI task signals with a generic task notification | Injecting a function into the SPI task; binary semaphore | Decouples SPI from publishing; faster than a semaphore with no memory allocation |
+| 5 | Reuse the PJ1 SPI master configuration on the FPGA | Not recorded | Minimize FPGA area |
+| 6 | Keep GPIO pins and task rates in `ds_config.h` | Definitions in each library | Prevents conflicts, eases multi-library management and supports multiple boards |
+| 7 | Group each library's shared values in one `ds_<library>_t` struct | Separate globals | Consistency and easier handling of multiple libraries |
+| 8 | Use the ESP32 internal I2C pull-ups | External pull-up resistors | I2C still worked; slower communication is acceptable |
+| 9 | Lower Wi-Fi transmit power on the ESP32-C3 | Default power | Reduces the risk of power-draw problems |
+| 10 | Publish only while `<topic>/session` has `{"run": true}` | Publish continuously | Lets the Android app limit publishing to active sessions |
+| 11 | Smooth BPM with an 8-value rolling average | Publish raw values | Reduces the effect of spikes seen during exercise |
+| 12 | Run a Mosquitto broker and access point on the ESP32-S3 | HiveMQ only | Devices can communicate locally; trade-off is that the board gets warm |
+| 13 | Try the local broker first, then fall back to HiveMQ | Edit `network_config.json` to switch | Supports both brokers without configuration changes |
+| 14 | Provide a script that flashes a prebuilt `firmware.bin` with esptool | PlatformIO or full esptool setup | Easier flashing for teammates |
 
-| Component | Owner (Me / AI / Shared) | Notes |
-|---|---|---|
-| | | |
 
-## 3. Design Decisions
 
-### 3.1 <!-- Title -->
-- **Context:** 
-- **Options considered:** 
-- **Decision and rationale:** 
-- **Tradeoffs:** 
+## 3. Problems and Resolutions
 
-## 4. Test Strategy and Results
 
-- **Strategy:** <!-- levels, tools, what's not tested -->
-
-| Date | Suite / area | Pass | Fail | Notes |
-|---|---|---|---|---|
-| | | | | |
-
-## 5. Problems and Resolutions
+AI (claude) was fed my notes from session summaries, and asked to fill the template problem/resolution table.
 
 | # | Symptom | Investigation | Root cause | Resolution |
 |---|---|---|---|---|
-| 1 | sck did not fire from fpga| cheked wire ok| Typo in top file | fix the typo  `esp_clk` -> `esp_sck` |
-|
-## 6. AI Corrections and Refinements
+| 1 | OLED waveform output misaligned | Debugged using a simple incrementing test value | Not recorded | Corrected the alignment |
+| 2 | SCK did not fire from FPGA | Checked wiring (OK); counted GPIO edges with `ai_gpio_spi_test.c` | Typo in top file | Fixed the typo `esp_clk` -> `esp_sck` |
+| 3 | ESP32-PMOD brownout detector triggered at runtime | Added a capacitor across VCC and ground (no effect) | Likely insufficient or unstable battery power for Wi-Fi calibration | Powered from the FPGA, connected to the host computer |
+| 4 | AD1 read `0xFFFF` instead of `0x0FFF` on Boolean board | Test bitstream tied pulled-up Pmod B pins to LEDs; pulled each low with a grounded jumper | Wrong pin ordering in the constraints from the website documentation | Corrected the constraint pin order |
+| 5 | Problems flashing the Boolean board | Not recorded | Missing bitstream configuration constraints | Set `SPI_BUSWIDTH 1` and `CONFIGRATE 33` |
+| 6 | Many BPM spikes in SPI readout while jogging | Retested on a stationary bike | Noisy sensor readings; exact cause not confirmed | 8-value rolling average in `getAVGBPM()`; BPM transitions were smooth on the bike |
+| 7 | Rolling average gave wrong output | Not recorded | Casting precedence bug | Fixed the cast |
+| 8 | Sensor wires at risk of pulling out of the case | Iterated on the 3D-printed case | No strain relief on the wires | Wrapped tape around the wire as a stopper against the case |
+| 9 | Devices connected to local broker but could not send; S3 reported socket count exceeded | MQTT Explorer and phone app worked, which isolated the fault to the ESP32 code | A change to the `mqttonEvent_handler` guard | Fixed the guard; local broker confirmed working |
 
-| # | Asked | AI produced | What was wrong | How caught / fixed |
-|---|---|---|---|---|
-| 1 | | | | |
+## 4. Test Strategy and Results
+AI (claude) was fed my notes from session summaries, and asked to fill the tests table, left out less relevant tests.
 
-## 7. Milestones
+| # | Test | Method | Result |
+|---|---|---|---|
+| 1 | AD1 SPI readout | AD1 to ESP32-S3, shown on OLED | Pass |
+| 2 | FPGA to OLED loop | `ai_mb_spi_test.c`: MicroBlaze test program: FPGA, SPI, ESP32-S3, MQTT, OLED | Pass |
+| 3 | Wireless loop | FPGA, ESP32-PMOD, HiveMQ, ESP32-S3, OLED | Pass; updates stopped when FPGA was paused |
+| 4 | ESP32-PMOD power | Battery, then host-connected FPGA | Brownout on battery; pass on FPGA power |
+| 5 | Cross-network communication | Devices on home Wi-Fi and mobile hotspot | Pass |
+| 6 | Local broker | ESP32-S3 broker with ESP32 clients and phone app | Pass after fixing event handler guard |
+| 7 | Outdoor exercise | Jog around the park | Many BPM spikes observed |
+| 8 | Controlled exercise | Stationary bike HIIT with BPM averaging | Pass; smooth rise and fall |
+| 9 | Final end-to-end | Battery-powered system in printed case, sensor to Android | Pass |
+
+## 5. Milestones
 
 ### week 9: Build the individual part (thanksgiving reserved) 
   - no stretch until core success
@@ -94,26 +107,16 @@
 
 | # | Milestone | Target date | Completed | Notes |
 |---|---|---|---|---|
-| 1 | Initial Setup & proposal | 22-NOV-26 | | setup git repo/googledrive/proposal, also make a case for nexys since it would be in a backpack|
-|2| MQTT setup on ESP | 29-NOV-26|| this involves the wifi drivers, mqtt drivers; (stretch): i2c driver for display successful connection with android and FPGA|
-|3|FPGA application|29-NOV-26||Hook the hearbeatsensor to the dac and to fpga , write a driver, expose this to the esp32 via i2c or spi IP|
-|4|Android Development| 29-NOV-26||Have android application communicate over MQTT and subscribe/ control heartbeat monitor|
-|5| Join projects, Testing/Debug |06-DEC-26|| allocate several days to debug, so make sure individual parts are done at the end of week 10|
-|6| final debug, writeup, presentation prep|  09-DEC-26 ||Be ready for submission|
+| 1 | Initial Setup & proposal | 22-NOV-26 | Completed | setup git repo/googledrive/proposal, also make a case for nexys since it would be in a backpack|
+|2| MQTT setup on ESP | 29-NOV-26| Completed| this involves the wifi drivers, mqtt drivers; (stretch): i2c driver for display successful connection with android and FPGA|
+|3|FPGA application|29-NOV-26|Completed|Hook the hearbeatsensor to the dac and to fpga , write a driver, expose this to the esp32 via i2c or spi IP|
+|4|Android Development| 29-NOV-26|Completed|Have android application communicate over MQTT and subscribe/ control heartbeat monitor|
+|5| Join projects, Testing/Debug |06-DEC-26|Completed| allocate several days to debug, so make sure individual parts are done at the end of week 10|
+|6| final debug, writeup, presentation prep|  09-DEC-26 |Completed|Be ready for submission|
  
-## 8. Session Summaries
+## 6. Session Summaries 
 
-<details>
-<summary>End-of-session prompt for AI</summary>
-
-```
-Summarize this session for my development log. Be factual; don't invent
-anything. Headings: Goal, What was done, Decisions and tradeoffs,
-Troubleshooting, AI corrections, Tests and results, Milestones met,
-Next steps. Write "None" for any that don't apply.
-```
-
-</details>
+These are my own notes
 
 ### Session 24-NOV-2026:
 - MQTT was extracted from PJ2 and a standalone mqtt module created
@@ -126,6 +129,7 @@ Next steps. Write "None" for any that don't apply.
   - Task support was added
   - Tested with ds_adc.c to show a adc waveform output on i2c display (simple voltage divider with pot was created on breadboard.)
   - noted pulse-like patern observed on oled monitor when probe placed on skin
+
 ### Session 27-NOV-2026:
 - diligent ad1 chip was added to breadboard to read the analog signal instead of using esp32
 - ESP api documentation was read for spi implementation, this would be done again for microblaze where the reading is actually handled in the project. this run is a proof of concept, and preparation for ESP-to-FPGA via SPI pmod.
@@ -137,6 +141,7 @@ Next steps. Write "None" for any that don't apply.
 - the AD1 was connected to ESP32 s3 on SPI, a task tied together spi readout to wave value for another task to update oled display. this confirmed working SPI and AD1 on breadboard. 
 - verified a flash and workable flash sequence via usb-uart to j2 on the Digilent esp32, needs 3.3v power and ground on j1 as well (hello world base test that updates each second on uart)
 - Next step is to instantiate SPI-AXI IP on boolean board and establish communication. Constraints would be slightly different for Nexys. loop confirmation: make a mqtt 16 bit value display on the FPGA SSEG display.
+- 
 ### Session 28-NOV-2026:
 - IP BLOCK of embsys in boolean board reconfig to support spi master on fpga (used PJ1 version to minimize area)
   - reconfig constraint to include Pmod A for ESP32
@@ -180,7 +185,6 @@ Next steps. Write "None" for any that don't apply.
   - claude suggested to lower wifi gain on c3 board since too much power draw may trigger issues.
 - isolated wifi test success: fpga->pmod-esp32 (home wifi) communicates to eps32-c3->oled (mobile hotspot)
 
-
 ### session 4-DEC-2026:
 - boolean port builds, same top file with slight changes for missing buttons, following debug is done with help of claude: 
   - AD1 sends 0xffff not 0x0fff indicating incorrect function
@@ -195,7 +199,7 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 - FPGA and ESP32 can now all be portable. next step is to maximize conection robustness per Prof. Roy
 - Notes: sparkfun green led HR sensor can get better/smoother readings when moving. 
   - a ESP32 was configured to listen to mqtt and output on led, this is useful for testing any mqtt full loop uploads.
-  - 
+
 ### session 5-DEC-2026:
 - Connections on the Esp32-c3 were hotglued with a gluegun for more robust product at demo
 - Debug android and esp32 commands: full loop confirmed from battery powered fpga to broker to android
@@ -223,25 +227,7 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 - confirmed working local broker on esp32 also act as wifi connection point, though esp32 softAP wifi+broker can get warm. 
 - added support for optional local broker mode, tries to connect to local broker first then go on remote hivemq if wifi has internet. This way both local and wireless brokers are supported without having to go back to change `network_config.json`
 - updated library globals objects with ds_<library>_t holds all shared global named after library like `wifi.isRemote` or `i2c.mutex` . This allows for consistency and easier handling of multiple libraries. 
+
 ### session 8-DEC-2026:
 - Testing and video demo was performed, this involved video editing and lenthy excercise session
-- Presentation preparation. 
-
-
-## 9. Next Steps
-
-- [ ] 
-
-## 10. Appendix
-
-### 10.1 Reference Links
-- 
-
-### 10.2 Glossary
-
-| Term | Definition |
-|---|---|
-| | |
-
-### 10.3 Environment and Setup Notes
-<!-- versions, config, how to run -->
+- Presentation preparation.

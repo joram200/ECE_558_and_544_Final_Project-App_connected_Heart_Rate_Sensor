@@ -46,10 +46,10 @@
 /** @brief State of the 8-sample rolling BPM average. */
 typedef struct {
     uint8_t history [8];
-    uint8_t idx; 
+    uint8_t idx;
     uint32_t rollingSum;
-    uint8_t initCount; 
-} bpm_avg_t; 
+    uint8_t initCount;
+} bpm_avg_t;
 /** @brief Rolling average state shared by getAvgBPM() and the publish functions. */
 static bpm_avg_t bpm = {0};
 
@@ -60,7 +60,7 @@ static bool RESPOND_ON_RX = false;
 /** @brief Session state set by {"run": bool} on the command topic; gates publishing. */
 static bool SESSION_RUNNING = false;
 /** @brief Last BPM received on the status topic (see mqtt_get_bpm()). */
-static uint8_t g_heart_rate; 
+static uint8_t g_heart_rate;
 
 /* NUL-terminated copies of the last message; the MQTT event data is not terminated. */
 static char sPayload[PAYLOAD_BUFFER_SIZE];
@@ -75,7 +75,7 @@ static esp_err_t json_get_bool(const cJSON *root, const char *key, bool *out);
 
 //public functions (also declared in ds_mqtt_parsing.h, which this file does not include)
 void onEventData_Handle(const esp_mqtt_event_handle_t event);
-esp_err_t onSPINotifyPublish (void); 
+esp_err_t onSPINotifyPublish (void);
 uint8_t mqtt_get_bpm(void);
 esp_err_t mqtt_publish_bpm (uint8_t BPM_reading);
 uint8_t getAvgBPM (uint8_t newData);
@@ -86,9 +86,9 @@ uint8_t getAvgBPM (uint8_t newData);
 
 void onEventData_Handle(const esp_mqtt_event_handle_t event) {
 
-    bool is_cmd = ( event->topic_len == strlen(mqtt.topic.cmd) && 
+    bool is_cmd = ( event->topic_len == strlen(mqtt.topic.cmd) &&
         memcmp(event->topic, mqtt.topic.cmd, event->topic_len) == 0 );
-    bool is_status = ( event->topic_len == strlen(mqtt.topic.status) && 
+    bool is_status = ( event->topic_len == strlen(mqtt.topic.status) &&
         memcmp(event->topic, mqtt.topic.status, event->topic_len) == 0 );
 
     if ( !is_cmd && !is_status) {
@@ -126,14 +126,14 @@ void onEventData_Handle(const esp_mqtt_event_handle_t event) {
 esp_err_t onSPINotifyPublish (void){
 
     static bool session_last;
-    bool running = SESSION_RUNNING; 
+    bool running = SESSION_RUNNING;
     if (!running){                      //do not publish while session is off.
         if  (session_last != running)
             bpm = (bpm_avg_t){0};        // clear averaging
-        session_last = running;         
-        return ESP_OK;            
+        session_last = running;
+        return ESP_OK;
     }
-    session_last = running; 
+    session_last = running;
 
 
 
@@ -142,8 +142,8 @@ esp_err_t onSPINotifyPublish (void){
     if (root == NULL) return ESP_ERR_NO_MEM;
 
     uint8_t SPIval = 0;
-    
-    if((xQueueReceive(SPIpdev.rx_queue, &SPIval, 0) == pdTRUE) && (SPIval != 0)){  
+
+    if((xQueueReceive(SPIpdev.rx_queue, &SPIval, 0) == pdTRUE) && (SPIval != 0)){
         ESP_LOGI(TAG, "spi got  : %d BPM",SPIval);
         uint8_t avg = getAvgBPM(SPIval);
         ESP_LOGI(TAG, "mqtt pub : %d BPM",avg);
@@ -153,13 +153,13 @@ esp_err_t onSPINotifyPublish (void){
         if (payload != NULL) {
             mqtt_publish(mqtt.topic.status, payload, 0, 0, 0);
             free(payload);
-        }   
+        }
     }
 
 
     cJSON_Delete(root);
     return ESP_OK;
-} 
+}
 
 uint8_t mqtt_get_bpm(void)
 {
@@ -167,40 +167,40 @@ uint8_t mqtt_get_bpm(void)
 }
 
 esp_err_t mqtt_publish_bpm (uint8_t BPM_reading){
-    
+
     static bool session_last;
-    bool running = SESSION_RUNNING; 
-    if (!running){   
+    bool running = SESSION_RUNNING;
+    if (!running){
         if  (session_last != running)
             bpm = (bpm_avg_t){0};
-        session_last = running; 
-        return ESP_OK;            
+        session_last = running;
+        return ESP_OK;
     }
-    session_last = running; 
+    session_last = running;
 
 
     cJSON *root = cJSON_CreateObject();
     if (root == NULL) return ESP_ERR_NO_MEM;
 
     cJSON_AddNumberToObject(root, "bpm", BPM_reading);
-    
+
 
     char * payload =cJSON_PrintUnformatted(root) ;
     if (payload != NULL) {
         mqtt_publish(mqtt.topic.status, payload, 0, 0, 0);
         free(payload);
-    }   
-    
+    }
+
     cJSON_Delete(root);
     return ESP_OK;
-} 
+}
 
 uint8_t getAvgBPM (uint8_t newData){
-    
-    // idx wraps naturally; "& 0x7" maps it onto the 8-entry ring.
-    uint8_t idx = bpm.idx & 0x7; 
 
-    bpm.rollingSum = bpm.rollingSum + newData - bpm.history[idx]; 
+    // idx wraps naturally; "& 0x7" maps it onto the 8-entry ring.
+    uint8_t idx = bpm.idx & 0x7;
+
+    bpm.rollingSum = bpm.rollingSum + newData - bpm.history[idx];
     bpm.history[idx] =  newData;
     bpm.idx++;
 
@@ -212,7 +212,7 @@ uint8_t getAvgBPM (uint8_t newData){
 void c3_onConnected(esp_mqtt_event_handle_t event){
     ESP_LOGI(TAG, "MQTT_EVENT_CONNECTED");
     esp_mqtt_client_subscribe(event->client, mqtt.topic.status, 1);
-    //esp_mqtt_client_publish(event->client, mqtt.topic.status, "online", 0, 1, 1);
+
 
 }
 
