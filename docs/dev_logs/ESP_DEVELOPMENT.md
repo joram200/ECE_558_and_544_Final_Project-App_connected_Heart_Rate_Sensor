@@ -223,7 +223,11 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 - confirmed working local broker on esp32 also act as wifi connection point, though esp32 softAP wifi+broker can get warm. 
 - added support for optional local broker mode, tries to connect to local broker first then go on remote hivemq if wifi has internet. This way both local and wireless brokers are supported without having to go back to change `network_config.json`
 - updated library globals objects with ds_<library>_t holds all shared global named after library like `wifi.isRemote` or `i2c.mutex` . This allows for consistency and easier handling of multiple libraries. 
- 
+### session 8-DEC-2026:
+- Testing and video demo was performed, this involved video editing and lenthy excercise session
+- Presentation preparation. 
+
+
 ## 9. Next Steps
 
 - [ ] 
