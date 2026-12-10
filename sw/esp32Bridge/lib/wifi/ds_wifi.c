@@ -11,6 +11,10 @@
  * @endcode
  *
  * @author Nhat Nguye & CLaude
+ * @note    Comments by Claude (Anthropic).
+ *
+ * @copyright Copyright (c) 2026 Nhat Nguyen
+ *            SPDX-License-Identifier: MIT (full text in workspace/LICENSE)
  */
 
 /* ------------------------------------------------------------------------- */
@@ -33,6 +37,7 @@
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "cJSON.h"
+#include "ds_wifi.h"
 
 /* ------------------------------------------------------------------------- */
 /* Macros                                                                     */
@@ -54,8 +59,8 @@
 /** @brief Start of the embedded, null-terminated network_config.json. */
 extern const char network_json_start[] asm("_binary_network_config_json_start");
 
-/** @brief Dotted-decimal IPv4 address of the station, filled when the IP is obtained. */
-char ip_buffer[16];
+/** @brief Station state (declared in ds_wifi.h). */
+ds_wifi_t wifi = {0}; 
 
 /** @brief Log tag for this module. */
 static const char *TAG = "wifi";
@@ -73,7 +78,7 @@ static volatile bool auto_reconnect = false;
 /* Function declarations                                                      */
 /* ------------------------------------------------------------------------- */
 
-/* Public */
+/* Public (also declared in ds_wifi.h) */
 esp_err_t ds_wifi_init(void);
 
 /* Private */
@@ -158,6 +163,7 @@ static esp_err_t wifi_hw_init(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set mode to STA failed");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "start WiFi hardware engine failed");
     
+    /* C3 build only: cap TX power (board-specific RF/power limit; reason not recorded in the source). */
     #if CONFIG_IDF_TARGET_ESP32C3
     ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(34));   /* 34 x 0.25 = 8.5 dBm */
     #endif
@@ -191,6 +197,9 @@ static esp_err_t wifi_connect_from_config(void)
 
     esp_err_t err = ESP_FAIL;
     cJSON *net = NULL;
+    /* The first list entry counts as the local network; any later one as remote
+       (selects the MQTT broker, see ds_wifi_t::isRemote). */
+    wifi.isRemote = false; 
     cJSON_ArrayForEach(net, networks) {
         cJSON *ssid = cJSON_GetObjectItem(net, "ssid");
         cJSON *pass = cJSON_GetObjectItem(net, "password");
@@ -205,6 +214,7 @@ static esp_err_t wifi_connect_from_config(void)
             break;
         }
         ESP_LOGW(TAG, "could not connect to %s", ssid->valuestring);
+        wifi.isRemote = true;
     }
 
     cJSON_Delete(root);     /* also frees the ssid and password strings */
@@ -233,7 +243,6 @@ static esp_err_t wifi_get_ip(const char *ssid, const char *password)
             .sae_pwe_h2e = WPA3_SAE_PWE_BOTH,
         },
     };
-
     strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
     strncpy((char *)wifi_config.sta.password, password,
             sizeof(wifi_config.sta.password) - 1);
@@ -255,6 +264,8 @@ static esp_err_t wifi_get_ip(const char *ssid, const char *password)
 
     if (bits & WIFI_CONNECTED_BIT) {
         ESP_LOGI(TAG, "connected to %s", ssid);
+        strncpy(wifi.ssid, ssid, sizeof(wifi.ssid) - 1);
+        wifi.ssid[31] = '\0';
         return ESP_OK;
     }
 
@@ -285,7 +296,7 @@ static void on_disconnect(void *arg, esp_event_base_t base, int32_t id, void *da
 /**
  * @brief  IP_EVENT_STA_GOT_IP handler.
  *
- * Stores the assigned address in ::ip_buffer, logs it and sets ::WIFI_CONNECTED_BIT.
+ * Stores the assigned address in ::wifi.ip, logs it and sets ::WIFI_CONNECTED_BIT.
  *
  * @param[in] arg         User argument given at registration (unused).
  * @param[in] base        Event base (unused).
@@ -296,8 +307,8 @@ static void event_got_ip_handler(void *arg, esp_event_base_t base, int32_t id,
                                  void *event_data)
 {
     ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-    snprintf(ip_buffer, sizeof(ip_buffer), IPSTR, IP2STR(&event->ip_info.ip));
-    ESP_LOGI(TAG, "Connected! IP: %s", ip_buffer);
+    snprintf(wifi.ip, sizeof(wifi.ip), IPSTR, IP2STR(&event->ip_info.ip));
+    ESP_LOGI(TAG, "Connected! IP: %s", wifi.ip);
 
     xEventGroupSetBits(network_event_group, WIFI_CONNECTED_BIT);
 }

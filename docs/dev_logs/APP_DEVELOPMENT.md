@@ -1066,3 +1066,83 @@ Future additions to this milestone entry will document integration test results 
 | `MainActivity.kt` | `NavHostController` hoisted; passed to `AppContent` |
 | `ui/viewmodel/SessionViewModel.kt` | FPGA-override removed; unconditional `updatePaceStatus(bpm)` |
 | `res/drawable/ic_debug_console.xml` | NEW — vector drawable converted from SVG |
+
+---
+
+### Update: Simplified `cardio/session` Protocol to Run Flag
+
+**Decision:** With pace status computation moved to the app, the monitor no longer needs training-zone parameters. The `cardio/session` payload was replaced with a single boolean field:
+
+| Event | Payload |
+|---|---|
+| Session start | `{"run": true}` |
+| Session end | `{"run": false}` |
+
+**Previous payload** contained `type`, `subType`, `durationMs`, `hrTargetMin`, `hrTargetMax`, and (for HII) `numIntervals` — all of which were only needed to compute pace status on the monitor. Now that the app owns that computation, the monitor only needs to know when to start and stop sampling.
+
+**Changes:**
+
+| File | Change |
+|---|---|
+| `data/MqttRepository.kt` | Renamed `publishSessionConfig` → `publishToSession`; renamed `sessionConfigJson` parameter → `sessionPayload` throughout; `disconnect()` now publishes `{"run":false}` before tearing down the connection; updated KDoc to document the new two-message protocol |
+| `ui/viewmodel/SessionViewModel.kt` | Replaced `buildSessionConfigJson()` call with inline `{"run":true}` literal; removed `buildSessionConfigJson()` helper method entirely; removed unused `org.json.JSONObject` import |
+
+---
+
+### Update: MQTT Connection Logging & Topic Namespace
+
+#### Fix: Silent MQTT Connection Failures
+
+Initial device testing revealed that broker connection failures were invisible in the Debug Console. The `connect()` path in `MqttRepository` called `return@whenComplete` on error with no log entry, so users had no feedback on whether the connection was attempted, succeeded, or failed.
+
+Three INFO/ERROR entries are now emitted to the console:
+
+| Event | Type | Message |
+|---|---|---|
+| Connection attempt begins | INFO | `Connecting to <host>:<port>…` |
+| Handshake succeeded | INFO | `Connected to <host>:<port>` |
+| Handshake failed | ERROR | `Connection failed: <error message>` |
+
+#### Change: Topic Namespace Prefix
+
+All MQTT topic strings were prefixed with `psu/ece/544_558/` to reduce the chance of collisions with other clients on the shared public broker:
+
+| Before | After |
+|---|---|
+| `cardio/biometrics` | `psu/ece/544_558/cardio/biometrics` |
+| `cardio/session` | `psu/ece/544_558/cardio/session` |
+
+The topic strings are defined as constants in `MqttRepository.TOPIC_BIOMETRICS` and `MqttRepository.TOPIC_SESSION`; all publish, subscribe, and Debug Console display sites reference these constants, so no other files required changes.
+
+**File changed:** `data/MqttRepository.kt`
+
+---
+
+### Update: IPv4 Preference Fix for MQTT Connection Timeout
+
+#### Problem
+
+After adding the INTERNET permission, device testing revealed a new failure:
+
+```
+Connection failed: io.netty.channel.ConnectTimeoutException:
+  connection timed out: broker.hivemq.com/[2a01:578:13::37d:3b80]:1883
+```
+
+The HiveMQ Netty client resolves the broker hostname via the system DNS and connects to whichever address is returned first. On the test network (university Wi-Fi), DNS returns an IPv6 address (`2a01:578:13::37d:3b80`) first, but the network does not route IPv6 traffic to the public broker — resulting in a 10-second timeout before the connection attempt is abandoned.
+
+#### Fix
+
+`MqttRepository.connect()` now performs an explicit DNS lookup on the IO dispatcher using `InetAddress.getAllByName()`, filters the results for the first `Inet4Address`, and passes that resolved address directly to the HiveMQ client builder via `serverHost(InetAddress)`. Because a concrete `InetAddress` is supplied instead of a hostname string, the Netty client skips its own internal DNS resolution entirely and dials the IPv4 address directly.
+
+If DNS resolution fails or returns no IPv4 results, the method falls back to passing the hostname string as before (preserving the original behaviour on IPv6-capable networks).
+
+The "Connecting to…" log message now also shows the resolved IP:
+
+```
+Connecting to broker.hivemq.com (18.185.216.138):1883…
+```
+
+| File | Change |
+|---|---|
+| `data/MqttRepository.kt` | `connect()` wrapped in `scope.launch`; IPv4 DNS pre-resolution added before client construction; imports `java.net.Inet4Address` and `java.net.InetAddress` |

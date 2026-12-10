@@ -2,10 +2,16 @@
  * @file    ds_mqtt.h
  * @brief   Public interface of the MQTT client module.
  *
- * Starts the MQTT client and exposes a table of event callbacks (s_mqttHandle) so other
- * modules can replace the default handlers, for example to parse incoming commands.
+ * Starts the MQTT client and exposes the module state `mqtt` (type ::ds_mqtt_t). Other
+ * modules fill its callback table (`mqtt.handle`) and optional notify hook before
+ * mqtt_app_start() to replace the default handlers, for example to parse incoming
+ * commands.
  *
  * @author Nhat Nguyen
+ * @note    Comments by Claude (Anthropic).
+ *
+ * @copyright Copyright (c) 2026 Nhat Nguyen
+ *            SPDX-License-Identifier: MIT (full text in workspace/LICENSE)
  */
 
 #ifndef DS_MQTT_H
@@ -13,6 +19,11 @@
 
 #include "esp_err.h"
 #include "mqtt_client.h"
+
+/** @brief Size of each topic name buffer, in bytes (including the terminator). */
+#define TOPIC_BUFFER_SIZE 64u
+/** @brief Size of the broker URI buffer, in bytes (including the terminator). */
+#define BROKER_BUFFER_SIZE 64u
 
 /**
  * @brief Table of MQTT event callbacks.
@@ -31,28 +42,56 @@ typedef struct {
     void (*onError)         (esp_mqtt_event_handle_t event);
 }mqtt_event_handler_t;
 
+/** @brief Topic names loaded from network_config.json ("cmdTopic", "statusTopic"). */
 typedef struct{
+    /** @brief Command topic; subscribed to by the default connect callback. */
+    char cmd[TOPIC_BUFFER_SIZE];
+    /** @brief Status topic; used for "online"/"offline" (Last Will) and data messages. */
+    char status[TOPIC_BUFFER_SIZE];
+}mqtt_topics_t;
+
+/** @brief MQTT module state: callbacks, optional notify-driven publisher and configuration. */
+typedef struct{
+    /**
+     * @brief Optional publish hook. If it and ::notify are both set, mqtt_app_start()
+     *        creates a task that calls it each time the task is notified.
+     */
     esp_err_t (*onNotifyPublish) (void);
+    /**
+     * @brief Where mqtt_app_start() stores the handle of the notify task, so another
+     *        module (e.g. `&SPIpdev.onSPINotify`) can wake it with xTaskNotifyGive().
+     */
     TaskHandle_t *notify; 
+    /** @brief Event callbacks; see ::mqtt_event_handler_t. */
     mqtt_event_handler_t handle;
-}mqtt_globals_t ;
+    /** @brief Topic names, filled by mqtt_app_start() from the JSON config. */
+    mqtt_topics_t topic;
+    /** @brief Broker URI, "broker" or "local_broker" from the JSON config (see wifi.isRemote). */
+    char broker[BROKER_BUFFER_SIZE];
+}ds_mqtt_t ;
 
 /**
- * @brief Active callback table.
+ * @brief Module state shared with the application.
  *
- * Filled with the default callbacks by mqtt_app_start(). To replace a handler, assign it
- * after mqtt_app_start() has been called, e.g. `s_mqttHandle.onEventData = my_handler;`.
+ * Set the callbacks you want to replace (and the optional notify hook) before calling
+ * mqtt_app_start(), e.g. `mqtt = (ds_mqtt_t){ .handle.onEventData = my_handler };`.
+ * mqtt_app_start() loads broker and topics. It is meant to fill empty callbacks with
+ * defaults, but currently only onConnected gets one; the others stay NULL (skipped)
+ * unless set here (see docs/todo.md).
  */
-extern mqtt_globals_t mqtt;
+extern ds_mqtt_t mqtt;
 
 
 /**
  * @brief  Creates and starts the MQTT client.
  *
- * Installs the default callbacks, loads the broker and topics from the embedded
+ * Installs the default onConnected callback if none was set (the other defaults are
+ * not installed, see docs/todo.md), loads the broker and topics from the embedded
  * network_config.json, sets up a retained Last Will of "offline" on the status topic
  * and starts the client. On connect it subscribes to the command topic and publishes a
- * retained "online" message. Call once Wi-Fi has an IP address.
+ * retained "online" message. Call once Wi-Fi has an IP address, after setting any
+ * custom callbacks in ::mqtt. If `mqtt.onNotifyPublish` and `mqtt.notify` are set, it
+ * also starts the notify-driven publish task.
  *
  * @return
  *   - the error from loading the configuration, if it could not be loaded
@@ -87,6 +126,8 @@ esp_err_t mqtt_app_start(void);
  */
 esp_err_t mqtt_publish(const char *topic, const char *data, int len, int qos, int retain);
 
+/** @brief Leftover declaration: not defined or used anywhere; use `mqtt.topic.cmd` instead. */
 extern char TOPIC_CMD [];
+/** @brief Leftover declaration: not defined or used anywhere; use `mqtt.topic.status` instead. */
 extern char TOPIC_STATUS [];
 #endif // DS_MQTT_H

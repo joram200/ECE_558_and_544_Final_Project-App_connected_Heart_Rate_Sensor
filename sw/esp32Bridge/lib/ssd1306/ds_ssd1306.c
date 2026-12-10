@@ -1,3 +1,21 @@
+/**
+ * @file    ds_ssd1306.c
+ * @brief   SSD1306 128x64 OLED driver (I2C): text output and a scrolling BPM waveform.
+ *
+ * The whole screen is kept in RAM (mem_stream) and sent in one I2C write after each
+ * change. Byte 0 of mem_stream is the SSD1306 "data" control byte, so the buffer can
+ * be transmitted as-is; video_buffer/page_ptr point past it.
+ *
+ * Function order: public functions first (header order), then the static helpers and
+ * tasks. ssd1306_waveform() and vTask_ssd1306_taskSel() have no prototype, so they are
+ * defined before their first users.
+ *
+ * @author  Nhat Nguyen
+ * @note    Comments by Claude (Anthropic).
+ *
+ * @copyright Copyright (c) 2026 Nhat Nguyen
+ *            SPDX-License-Identifier: MIT (full text in workspace/LICENSE)
+ */
 #include "driver/i2c_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -12,8 +30,7 @@
 #include "ds_config.h"
 #include "ds_i2c.h"
 
-
-
+/* Frame buffer geometry: 8 pages x 128 columns, 1 byte = 8 vertical pixels. */
 #define VIDBUF_SIZE 1024
 #define MEMBUF_SIZE 1025
 #define PAGE_SIZE 128
@@ -21,23 +38,22 @@
 #define WAVE_DISPLAY_HEIGHT 56
 #define WAVE_DISPLAY_PAGE 7
 
+/* Display task settings. */
 #define PRIORITY_WAVE 1u
 #define PRIORITY_PRINT 2u
 #define STACK_SIZE 4096
 
-
+/* I2C address and allowed clock range. */
 #define SSD1306_DEFAULT_ADDR  0x3C
 #define SSD1306_DEFAULT_CLK_RATE 100000
 #define SSD1306_CLK_MAX 400000 
 #define SSD1306_CLK_MIN 1000 
 
-//global
-ssd1306_t g_oled;
-char waveform_buf[20];
-
+/* First byte of every I2C write: selects command or display-RAM (data) mode. */
 #define SSD1306_MODE_CMD 0x00   //mode select following dev_addr
 #define SSD1306_MODE_MEM 0x40
 
+/** @brief SSD1306 command bytes (datasheet section 9). */
 typedef enum {
     SSD1306_CMD_SET_MEMORY_ADDR_MODE  = 0x20, // Followed by mode byte
     SSD1306_CMD_SET_COLUMN_ADDR       = 0x21, // Followed by start & end byte
@@ -83,6 +99,13 @@ typedef enum {
     SSD1306_VCOMH_DESELECT_DEFAULT    = 0x40,
 } ssd1306_arg_t;
 
+//global
+/** @brief Display state (declared in ds_ssd1306.h). */
+ssd1306_t g_oled;
+/** @brief Text of the clock/HR line drawn under the waveform. */
+char waveform_buf[20];
+
+/** @brief Power-up command sequence (128x64 panel, charge pump on, horizontal addressing). */
 static const uint8_t init_cmds[] = {
     SSD1306_MODE_CMD, 
     SSD1306_CMD_DISPLAY_OFF,
@@ -103,12 +126,17 @@ static const uint8_t init_cmds[] = {
     SSD1306_CMD_DISPLAY_ON
 };
 
+/** @brief Resets the column/page window to the full screen so a full-frame write starts at (0,0). */
 static const uint8_t reset_addr[] = {
     SSD1306_MODE_CMD,                         // Control byte: Command Mode
     SSD1306_CMD_SET_COLUMN_ADDR, 0x00, 0x7F, // Reset Column start=0, end=127
     SSD1306_CMD_SET_PAGE_ADDR,   0x00, 0x07  // Reset Page start=0, end=7
 };
 
+/**
+ * @brief 5x7 font, 5 bytes per character, indexed by character code * 5.
+ *        Each byte is one pixel column, LSB at the top.
+ */
 static const uint8_t font[] = { //taken from Adafruit GFX
     0x00, 0x00, 0x00, 0x00, 0x00, 0x3E, 0x5B, 0x4F, 0x5B, 0x3E, 0x3E, 0x6B,
     0x4F, 0x6B, 0x3E, 0x1C, 0x3E, 0x7C, 0x3E, 0x1C, 0x18, 0x3C, 0x7E, 0x3C,
@@ -225,10 +253,12 @@ static const uint8_t font[] = { //taken from Adafruit GFX
     0x3C, 0x00, 0x00, 0x00, 0x00, 0x00 // #255 NBSP
 };
 
-
+/** @brief Control byte + frame buffer, sent to the display in one I2C write. */
 static uint8_t mem_stream[MEMBUF_SIZE];
+/** @brief Frame buffer (1024 bytes) without the leading control byte. */
 static uint8_t *video_buffer = &mem_stream[1]; 
-static uint8_t *page_ptr[8] = {
+/** @brief Start of each page (8-pixel-high line) in the frame buffer. */
+static uint8_t * const page_ptr[PAGE_COUNT] = {
     &mem_stream[1],
     &mem_stream[1+1*PAGE_SIZE],
     &mem_stream[1+2*PAGE_SIZE],
@@ -239,21 +269,25 @@ static uint8_t *page_ptr[8] = {
     &mem_stream[1+7*PAGE_SIZE],
     };
 
-
+/** @brief Log tag for this module. */
 static const char *TAG = "OLED";
 
 //MAX 400 kHz per espressif/ 100kHz standard
-
-
-
  //use handle to call read and write functions
+/** @brief Display device on the shared I2C bus, set by ssd1306_init(). */
 static i2c_master_dev_handle_t dev_handle;
 
+/* Prototypes. The duplicate vTask_ssd1306_print line and the extra public prototype
+   are leftovers kept unchanged (code must not change); see docs/todo.md. */
 esp_err_t ssd1306_init(void);
 static void vTask_ssd1306_print (void *CallBackRef);
 static void ssd1306_create_tasks (void);
 static void vTask_ssd1306_print (void *CallBackRef);
 static void vTask_ssd1306_waveform (void *CallBackRef);
+
+/* ------------------------------------------------------------------------- */
+/*  Public functions (ds_ssd1306.h order)                                     */
+/* ------------------------------------------------------------------------- */
 
 esp_err_t ssd1306_init(void)
 {   
@@ -288,6 +322,7 @@ esp_err_t ssd1306_init(void)
     
     mem_stream[0] = SSD1306_MODE_MEM; // sets up to send display
 
+    // Start-up text; the clock rate in it is fixed text, not the configured rate.
     ssd1306_print("esp32s3 to ssd1306 (i2c @ 400 kHz) -- Adafruit GFX font library");
     ESP_RETURN_ON_ERROR(i2c_mutex_transmit(dev_handle, mem_stream, sizeof(mem_stream)),
         TAG,"first message not sent");
@@ -296,8 +331,44 @@ esp_err_t ssd1306_init(void)
     return ESP_OK;
 }
 
+void ssd1306_print(char *s){
+    if (s == NULL) return;
+    //clears the video buffer
+    memset(video_buffer,0x00,VIDBUF_SIZE);
+    //translate the string to pixels 
+    uint8_t len = strlen(s);                             
+    for (int i = 0; i < len && i < 128; i++){
+        memcpy(&video_buffer[(i)*8], &font[5* s[i]], 5);
+    }
+    // Each glyph is 5 bytes at font[5 * code]; giving each character 8 columns
+    // leaves a 3-column gap between characters.
+    //note: this was interesting to debug since I did not initially know what the GFX font library is
+    // the whole array, or as much as possible, was sent to the I2C display which I then found out and corrected my understanding of ssd1306 display pages, 
+    // alignment took several atempts and I then realize that each char in the memory was separated by 5 bytes (hence the 5) with 8 bit vertical pixel,
+    // video buffers is set to separate 8 bytes per character, we give (8-5) 3 bytes of empty space between characters.
+    // adafruit GFX was conveniently orderd such that we can index with ASCII numbers multiplied by 5 since this font array is a uint8_t
+    // very cool array style that should be learned from in the future incase we use ascii to index again.
+    //short: method was trial and error but Adafruit GFX font library was very intuitive
 
-//WIP
+    //push new image to screen
+    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
+}
+
+void ssd1306_print_line (char* string, uint8_t page){
+    if (page >= PAGE_COUNT) return;
+    memset(page_ptr[page],0x0,PAGE_SIZE);  
+    uint8_t len = strlen(string);
+    for (int i = 0; i < len && i < 16; i++){
+        memcpy(&page_ptr[page][(i)*8], &font[5* string[i]], 5);
+    }
+    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
+}
+
+/* ------------------------------------------------------------------------- */
+/*  Static functions                                                          */
+/* ------------------------------------------------------------------------- */
+
+//WIP: unused animation experiment, kept commented out (see docs/todo.md)
 /*
 //heavy operation consumes a lot of cpu cycles not pushed to header
 static void animate(void) 
@@ -332,37 +403,13 @@ static void animate(void)
 }
 
 */
-static void ssd1306_print_line (uint8_t page, char* string){
-    if (page >= PAGE_COUNT) return;
-    uint32_t offset = page*PAGE_SIZE;
-    memset(&video_buffer[offset],0x0,PAGE_SIZE);  
-    uint8_t len = strlen(string);
-    for (int i = 0; i < len && i < 16; i++){
-        memcpy(&video_buffer[offset+(i)*8], &font[5* string[i]], 5);
-    }
-}
-
-void ssd1306_print(char *s){
-    if (s == NULL) return;
-    //clears the video buffer
-    memset(video_buffer,0x00,VIDBUF_SIZE);
-    //translate the string to pixels 
-    uint8_t len = strlen(s);                             
-    for (int i = 0; i < len && i < 128; i++){
-        memcpy(&video_buffer[(i)*8], &font[5* s[i]], 5);
-    }
-    //note: this was interesting to debug since I did not initially know what the GFX font library is
-    // the whole array, or as much as possible, was sent to the I2C display which I then found out and corrected my understanding of ssd1306 display pages, 
-    // alignment took several atempts and I then realize that each char in the memory was separated by 5 bytes (hence the 5) with 8 bit vertical pixel,
-    // video buffers is set to separate 8 bytes per character, we give (8-5) 3 bytes of empty space between characters.
-    // adafruit GFX was conveniently orderd such that we can index with ASCII numbers multiplied by 5 since this font array is a uint8_t
-    // very cool array style that should be learned from in the future incase we use ascii to index again.
-    //short: method was trial and error but Adafruit GFX font library was very intuitive
-
-    //push new image to screen
-    ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
-}
-
+/**
+ * @brief  Scrolls the waveform one column right and draws g_oled.wave.level in column 0.
+ *
+ * Pages 0..6 hold the waveform (WAVE_DISPLAY_HEIGHT pixels); page 7 shows
+ * "mm:ss.t HR=nnn". The new point is joined to the previous one with a vertical line
+ * so steep changes stay visible.
+ */
 static void ssd1306_waveform (void) {
     uint8_t level = g_oled.wave.level;
     uint8_t level_max = g_oled.wave.max; 
@@ -394,10 +441,11 @@ static void ssd1306_waveform (void) {
     uint8_t sec = (now_ms / 1000) % 60;
     uint8_t min = (now_ms / 60000) % 100;
     snprintf(waveform_buf, sizeof(waveform_buf), "%02u:%02u.%01u HR=%03u",min,sec,tenths,level);
-    ssd1306_print_line(7,waveform_buf);
+    ssd1306_print_line(waveform_buf,7);
     ESP_ERROR_CHECK(i2c_mutex_transmit(dev_handle, mem_stream, MEMBUF_SIZE));
 }
 
+/** @brief Unused alternative task: prints g_oled.string when notified. */
 static void vTask_ssd1306_print (void *CallBackRef){
     (void)CallBackRef;
     for (;;) {
@@ -407,6 +455,7 @@ static void vTask_ssd1306_print (void *CallBackRef){
     }
 
 }
+/** @brief Unused alternative task: redraws the waveform every g_oled.wave.speed_ms. */
 static void vTask_ssd1306_waveform (void *CallBackRef){
     (void)CallBackRef;
     for(;;) {
@@ -416,7 +465,12 @@ static void vTask_ssd1306_waveform (void *CallBackRef){
 }
 
 
-
+/**
+ * @brief  Display task: shows the view selected by g_oled.taskSel.
+ *
+ * In WAVEFORM mode it wakes every g_oled.wave.speed_ms (or earlier when notified);
+ * in PRINT mode it sleeps until notified. Notify it after changing taskSel or string.
+ */
 static void vTask_ssd1306_taskSel (void *CallBackRef){
     (void)CallBackRef;
     for (;;){
@@ -439,6 +493,7 @@ static void vTask_ssd1306_taskSel (void *CallBackRef){
 }
 
 
+/** @brief Creates the display task and stores its handle in g_oled.cfg.handle.notify. */
 //used as example
 static void ssd1306_create_tasks (void) { 
     //xTaskCreate(vTask_ssd1306_waveform, "ssd1306_waveform", STACK_SIZE, NULL, PRIORITY_PRINT,NULL);

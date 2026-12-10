@@ -9,6 +9,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.ByteBuffer
 
 /**
@@ -16,18 +18,19 @@ import java.nio.ByteBuffer
  *
  * Connects to the HiveMQ v5 broker whose address is stored in [SettingsRepository].
  * - Subscribes to [TOPIC_BIOMETRICS] and parses incoming BPM readings into [liveBpm].
- * - Exposes [publishSessionConfig] for outgoing session payloads on [TOPIC_SESSION].
+ * - Exposes [publishToSession] for outgoing payloads on [TOPIC_SESSION].
  *
- * Architecture note (Milestone 10):
- *   Pace status determination was moved entirely to the app side.  The monitor is
- *   responsible only for sampling heart rate and publishing BPM values; it no longer
- *   computes or transmits a paceStatus field.  The app derives paceStatus from each
- *   incoming BPM tick using the same TrainingSession.updatePaceStatus() logic used
- *   during standalone (no-monitor) mode.
+ * Architecture notes (Milestone 10):
+ *   - Pace status is computed entirely by the app; the monitor publishes BPM only.
+ *   - The [TOPIC_SESSION] protocol is a single boolean field:
+ *       {"run": true}   — published at session start so the monitor begins sampling.
+ *       {"run": false}  — published at session end so the monitor stops sampling.
+ *     All training-zone parameters were removed from the topic payload because pace
+ *     status determination no longer resides on the monitor.
  *
  * Lifecycle:
  *   onStartSession() → connectIfEnabled()   (no-op when monitorEnabled = false)
- *   onStopSession()  → disconnect()
+ *   onStopSession()  → disconnect()         (publishes {"run":false} before teardown)
  */
 class MqttRepository(settingsRepository: SettingsRepository) {
 
@@ -62,21 +65,26 @@ class MqttRepository(settingsRepository: SettingsRepository) {
      * Connects to the broker and subscribes to [TOPIC_BIOMETRICS].
      * No-op if [monitorEnabled] is false in Settings.
      *
-     * @param sessionConfigJson If provided, published to [TOPIC_SESSION] immediately
-     *   after the connection handshake succeeds, ensuring the FPGA receives the
-     *   session config even though the connect is asynchronous.
+     * @param sessionPayload If provided, published to [TOPIC_SESSION] immediately
+     *   after the connection handshake succeeds, ensuring the monitor receives the
+     *   run signal even though the connect is asynchronous.  Pass `{"run":true}`.
      */
-    fun connectIfEnabled(sessionConfigJson: String? = null) {
+    fun connectIfEnabled(sessionPayload: String? = null) {
         if (!monitorEnabled) return
         if (isConnected.value) {
-            sessionConfigJson?.let { publishSessionConfig(it) }
+            sessionPayload?.let { publishToSession(it) }
             return
         }
-        connect(brokerHost, brokerPort, sessionConfigJson)
+        connect(brokerHost, brokerPort, sessionPayload)
     }
 
-    /** Disconnects from the broker and resets [liveBpm] and [isConnected]. */
+    /**
+     * Publishes `{"run":false}` to [TOPIC_SESSION] so the monitor stops sampling,
+     * then tears down the broker connection and resets [liveBpm] and [isConnected].
+     */
     fun disconnect() {
+        // Notify the monitor that the session has ended before closing the connection.
+        if (isConnected.value) publishToSession("""{"run":false}""")
         client?.disconnect()
         client            = null
         isConnected.value = false
@@ -92,9 +100,10 @@ class MqttRepository(settingsRepository: SettingsRepository) {
 
     /**
      * Publishes [payload] to [TOPIC_SESSION].
+     * Expected values: `{"run":true}` at session start, `{"run":false}` at session end.
      * Silent no-op when not connected.
      */
-    fun publishSessionConfig(payload: String) {
+    fun publishToSession(payload: String) {
         val c = client ?: return
         if (!isConnected.value) return
         c.publishWith()
@@ -105,7 +114,7 @@ class MqttRepository(settingsRepository: SettingsRepository) {
         onConsoleLog?.invoke(
             ConsoleLogEntry(
                 timestamp = System.currentTimeMillis(),
-                message   = "PUB $TOPIC_SESSION  ${payload.take(80)}${if (payload.length > 80) "…" else ""}",
+                message   = "PUB $TOPIC_SESSION  $payload",
                 type      = ConsoleLogEntry.Type.MQTT_PUB
             )
         )
@@ -113,23 +122,46 @@ class MqttRepository(settingsRepository: SettingsRepository) {
 
     // ── Internal ──────────────────────────────────────────────────────────────
 
-    private fun connect(host: String, port: Int, sessionConfigJson: String? = null) {
-        val c = MqttClient.builder()
-            .useMqttVersion5()
-            .serverHost(host)
-            .serverPort(port)
-            .buildAsync()
-        client = c
+    private fun connect(host: String, port: Int, sessionPayload: String? = null) {
+        // Resolve hostname to an IPv4 address before building the client.
+        // The HiveMQ Netty layer picks the first DNS result, which is often IPv6; many
+        // networks (e.g. university Wi-Fi) don't route IPv6 to the public broker, causing
+        // a 10-second ConnectTimeoutException.  Resolving here on the IO dispatcher and
+        // passing the IPv4 InetAddress directly bypasses the in-client DNS lookup entirely.
+        scope.launch {
+            val resolvedAddress: InetAddress? = try {
+                InetAddress.getAllByName(host).filterIsInstance<Inet4Address>().firstOrNull()
+            } catch (_: Exception) { null }
 
-        c.connectWith()
-            .cleanStart(true)
-            .send()
-            .whenComplete { _, err ->
-                if (err != null) return@whenComplete   // connection failed; will retry on next session
-                isConnected.value = true
-                subscribeToTopics(c)
-                sessionConfigJson?.let { publishSessionConfig(it) }
-            }
+            val displayAddr = resolvedAddress?.hostAddress ?: host
+
+            val builder = MqttClient.builder()
+                .useMqttVersion5()
+                .serverPort(port)
+            val c = (if (resolvedAddress != null) builder.serverHost(resolvedAddress)
+                     else builder.serverHost(host))
+                .buildAsync()
+            client = c
+
+            onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                "Connecting to $host ($displayAddr):$port…", ConsoleLogEntry.Type.INFO))
+
+            c.connectWith()
+                .cleanStart(true)
+                .send()
+                .whenComplete { _, err ->
+                    if (err != null) {
+                        onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                            "Connection failed: ${err.message}", ConsoleLogEntry.Type.ERROR))
+                        return@whenComplete
+                    }
+                    isConnected.value = true
+                    onConsoleLog?.invoke(ConsoleLogEntry(System.currentTimeMillis(),
+                        "Connected to $host:$port", ConsoleLogEntry.Type.INFO))
+                    subscribeToTopics(c)
+                    sessionPayload?.let { publishToSession(it) }
+                }
+        }
     }
 
     private fun subscribeToTopics(c: Mqtt5AsyncClient) {
@@ -181,7 +213,7 @@ class MqttRepository(settingsRepository: SettingsRepository) {
     // ── Topics ────────────────────────────────────────────────────────────────
 
     companion object {
-        const val TOPIC_BIOMETRICS = "cardio/biometrics"
-        const val TOPIC_SESSION    = "cardio/session"
+        const val TOPIC_BIOMETRICS = "psu/ece/544_558/cardio/biometrics"
+        const val TOPIC_SESSION    = "psu/ece/544_558/cardio/session"
     }
 }

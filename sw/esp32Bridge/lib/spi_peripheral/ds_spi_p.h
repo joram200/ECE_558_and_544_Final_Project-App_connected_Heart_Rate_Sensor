@@ -1,6 +1,16 @@
 /**
  * @file  ds_spi_p.h
- * @brief SPI slave (peripheral) driver for 16-bit transactions.
+ * @brief SPI slave (peripheral) driver for 8-bit transactions.
+ *
+ * The ESP32 acts as SPI slave (mode 2) to a master such as the FPGA. Each transaction
+ * carries one byte in each direction. A "ready" GPIO (GPIO_GPIO in ds_config.h) is high
+ * while a transaction is queued, so the master knows when it may clock.
+ *
+ * @author  Nhat Nguyen
+ * @note    Comments by Claude (Anthropic).
+ *
+ * @copyright Copyright (c) 2026 Nhat Nguyen
+ *            SPDX-License-Identifier: MIT (full text in workspace/LICENSE)
  */
 
 #ifndef DS_SPI_P_H
@@ -15,14 +25,15 @@
  */
 typedef struct {
     /**
-     * Latest valid value received from the master (uint16_t, length 1).
-     * Created by spi_p_init(). Read with xQueuePeek() so the value stays
-     * available to other readers. A peeked value is not necessarily new.
+     * Latest valid value received from the master (uint8_t, length 1).
+     * Created by spi_p_init(). Each new value overwrites the old one. Read with
+     * xQueuePeek() to leave the value for other readers, or xQueueReceive() to
+     * consume it. A peeked value is not necessarily new.
      */
     QueueHandle_t rx_queue;
 
     /**
-     * Values to send to the master (uint16_t, length 10).
+     * Values to send to the master (uint8_t, length 10).
      * Created by spi_p_init(). Write with xQueueSend().
      *
      * One value, or 0 if the queue is empty, is chosen before the SPI task
@@ -32,12 +43,13 @@ typedef struct {
      */
     QueueHandle_t tx_queue;
     /**
-     * Optional task to notify after each valid 16-bit transaction, or NULL.
-     * Set before calling spi_p_init() and do not change it afterward.
+     * Optional task to notify after each valid 8-bit transaction, or NULL.
      * The task must remain valid while the SPI driver is running.
+     * mqtt_app_start() can fill it in through `mqtt.notify = &SPIpdev.onSPINotify`,
+     * so call mqtt_app_start() before spi_p_init().
      */
     TaskHandle_t onSPINotify;
-    
+
 } spi_file_handle_t;
 
 /** @brief  Shared SPI peripheral instance. */
@@ -48,8 +60,8 @@ extern spi_file_handle_t SPIpdev;
  *
  * Configures the ready GPIO and the SPI bus, creates the RX and TX queues
  * and starts the task that handles transactions. Call once. Do not use the
- * queues until this function has returned ESP_OK. onSPIEvent may run before
- * this function returns.
+ * queues until this function has returned ESP_OK. The onSPINotify task may be
+ * notified before this function returns.
  *
  * The master should wait for the ready line to go high before starting
  * each transaction.

@@ -48,7 +48,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Period
-import org.json.JSONObject
 
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -287,7 +286,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         startTrackingService()
         // Only start barometer for LISS; HII is stationary intervals
         if (setup.trainingType == TrainingType.LISS) barometerRepository.start()
-        mqttRepository.connectIfEnabled(buildSessionConfigJson(activeSession!!, setup))
+        // Notify the monitor that a session has begun; it will start sampling HR.
+        mqttRepository.connectIfEnabled("""{"run":true}""")
     }
 
     fun onStopSession() {
@@ -625,19 +625,6 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    // Builds the JSON payload published to cardio/session at session start.
-    // The FPGA uses this to know the HR target range and session type.
-    private fun buildSessionConfigJson(session: TrainingSession, setup: SetupUiState): String =
-        JSONObject().apply {
-            put("type",        setup.trainingType.name)
-            put("subType",     if (setup.trainingType == TrainingType.LISS)
-                                   setup.lissType.name else setup.hiiType.name)
-            put("durationMs",  session.durationSet)
-            put("hrTargetMin", session.hrTargetMin)
-            put("hrTargetMax", session.hrTargetMax)
-            if (session is HighIntensityInterval) put("numIntervals", session.numIntervals)
-        }.toString()
 
     // Computes max heart rate using the formula: maxHR = 220 − age.
     // Falls back to 190 (≈ age 30) if the DOB string cannot be parsed.
