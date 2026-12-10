@@ -11,6 +11,10 @@
  * @endcode
  *
  * @author Nhat Nguye & CLaude
+ * @note    Comments by Claude (Anthropic).
+ *
+ * @copyright Copyright (c) 2026 Nhat Nguyen
+ *            SPDX-License-Identifier: MIT (full text in workspace/LICENSE)
  */
 
 /* ------------------------------------------------------------------------- */
@@ -55,7 +59,7 @@
 /** @brief Start of the embedded, null-terminated network_config.json. */
 extern const char network_json_start[] asm("_binary_network_config_json_start");
 
-
+/** @brief Station state (declared in ds_wifi.h). */
 ds_wifi_t wifi = {0}; 
 
 /** @brief Log tag for this module. */
@@ -74,7 +78,7 @@ static volatile bool auto_reconnect = false;
 /* Function declarations                                                      */
 /* ------------------------------------------------------------------------- */
 
-/* Public */
+/* Public (also declared in ds_wifi.h) */
 esp_err_t ds_wifi_init(void);
 
 /* Private */
@@ -159,6 +163,7 @@ static esp_err_t wifi_hw_init(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set mode to STA failed");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "start WiFi hardware engine failed");
     
+    /* C3 build only: cap TX power (board-specific RF/power limit; reason not recorded in the source). */
     #if CONFIG_IDF_TARGET_ESP32C3
     ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(34));   /* 34 x 0.25 = 8.5 dBm */
     #endif
@@ -192,6 +197,8 @@ static esp_err_t wifi_connect_from_config(void)
 
     esp_err_t err = ESP_FAIL;
     cJSON *net = NULL;
+    /* The first list entry counts as the local network; any later one as remote
+       (selects the MQTT broker, see ds_wifi_t::isRemote). */
     wifi.isRemote = false; 
     cJSON_ArrayForEach(net, networks) {
         cJSON *ssid = cJSON_GetObjectItem(net, "ssid");
