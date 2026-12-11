@@ -1146,3 +1146,50 @@ Connecting to broker.hivemq.com (18.185.216.138):1883…
 | File | Change |
 |---|---|
 | `data/MqttRepository.kt` | `connect()` wrapped in `scope.launch`; IPv4 DNS pre-resolution added before client construction; imports `java.net.Inet4Address` and `java.net.InetAddress` |
+
+---
+
+### Integration Testing Results
+
+**Date:** 2026-12-05
+
+#### Result: Success
+
+End-to-end integration between the Android app and the biometric monitor was successful. The full data path was verified:
+
+```
+Pulse sensor → Pmod AD1 → FPGA (MicroBlaze BPM detection) → Pmod ESP32 → MQTT broker → Android app
+```
+
+- Starting a session in the app publishes `{"run": true}` on `psu/ece/544_558/cardio/session`, and the ESP32 bridge begins publishing heart rate.
+- The app receives `{"bpm": N}` on `psu/ece/544_558/cardio/biometrics`, displays the live heart rate, and computes pace status (TOO_SLOW / ON_PACE / TOO_FAST) from it, as described in the architecture decision above.
+- Ending the session publishes `{"run": false}`, and the bridge stops publishing.
+- Completed sessions are saved with their HR samples, and the Summary and Archive screens draw the heart-rate graphs from the live sensor data.
+
+Only a few edits were needed on the app side to complete integration. These were protocol and connectivity adjustments (see the *Update* sections above: the `{"run": true/false}` session flag, MQTT connection logging and the topic namespace, and the IPv4 preference fix). No changes were required to the session, pace-status, or summary logic.
+
+#### Known Bug: Settings Reset to Defaults When Re-entering the Settings Screen
+
+**Status:** Open
+
+**Symptom:** User-entered values for the **MQTT broker host/port** and **date of birth** are saved correctly and stay in effect, but only **until** the user opens the Settings screen again. On re-entering Settings, these fields reset to the app defaults (`broker.hivemq.com`, `1883`, `1995-01-01`), and the defaults overwrite the saved values. Toggles such as *Monitor enabled* and the Debug Console options are not affected.
+
+**Suspected cause:**
+
+1. Each visit to the Settings route creates a new `SettingsViewModel`. Its `uiState` uses `stateIn(..., initialValue = SettingsUiState())`, so for the first frame the state holds the defaults from `SettingsUiState` rather than the stored DataStore values.
+2. `SettingsScreen` seeds `hostText`, `portText`, and `dobText` from that state with `remember(state.…)`.
+3. The text fields save their value in `Modifier.onFocusChanged { if (!focus.isFocused) … }`. Compose calls `onFocusChanged` once with the initial (unfocused) state when the modifier is first attached. That call happens while the fields still hold the defaults, so `onBrokerHostChanged`, `onBrokerPortChanged`, and `onDateOfBirthChanged` write the defaults back to DataStore. The switches save only on user interaction, which is why they are unaffected.
+
+**Possible fixes (not yet implemented):**
+
+- Save a field only after it has actually been focused and then loses focus (track a `wasFocused` flag per field).
+- Or save on an explicit IME action (`KeyboardActions(onDone = …)`) or a Save button instead of on focus loss.
+- Optionally, model the "not yet loaded" state (e.g. nullable `uiState` or a `loaded` flag) so the screen doesn't show defaults before the stored values arrive.
+
+**Workaround:** After re-entering Settings, re-enter the broker host, port, and date of birth before starting a session.
+
+| File | Relevant code |
+|---|---|
+| `ui/screen/SettingsScreen.kt` | `remember(state.…)` text state; `onFocusChanged` save handlers for DOB, host, and port |
+| `ui/viewmodel/SettingsViewModel.kt` | `stateIn(initialValue = SettingsUiState())` |
+| `data/SettingsUiState.kt` | Default values for `brokerHost`, `brokerPort`, `dateOfBirth` |
